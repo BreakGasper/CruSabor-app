@@ -102,6 +102,12 @@
             Servicios
           </a>
         </li>
+        <li v-if="puedeOfrecerApp">
+          <a href="#" data-testid="menu-instalar" @click.prevent="instalarDesdeMenu">
+            <Smartphone class="icon" />
+            Instalar app
+          </a>
+        </li>
       </ul>
 
       <ul class="sidebar-footer">
@@ -131,6 +137,9 @@
 
     <!-- Overlay -->
     <div class="overlay" v-if="menuAbierto" @click="menuAbierto = false"></div>
+
+    <!-- Invitación a instalar la app como icono en el teléfono -->
+    <InstalarApp />
 
     <!-- ¿Qué buscas? Comprar productos o encontrar servicios -->
     <SelectorModo modo="productos" class="selector-modo" />
@@ -191,6 +200,8 @@ import { useRouter } from "vue-router";
 import HorizontalCarousel from "../components/HorizontalCarousel.vue";
 import BannersCarousel from "../components/BannersCarousel.vue";
 import SelectorModo from "@/modules/servicios/components/SelectorModo.vue";
+import InstalarApp from "@/components/InstalarApp.vue";
+import { useInstalarApp } from "@/composables/useInstalarApp";
 import ServiciosRecientes from "@/modules/servicios/components/ServiciosRecientes.vue";
 import MarcaCrustore from "@/components/MarcaCrustore.vue";
 import LogoCrustore from "@/components/LogoCrustore.vue";
@@ -216,6 +227,13 @@ const router = useRouter();
 const menuAbierto = ref(false);
 const showScrollTop = ref(false);
 const showConfirmLogout = ref(false);
+
+// Instalar la app como icono en el teléfono (aviso flotante y entrada del menú)
+const { puedeOfrecer: puedeOfrecerApp, instalar: instalarApp } = useInstalarApp();
+function instalarDesdeMenu() {
+  menuAbierto.value = false;
+  void instalarApp();
+}
 // Importar iconos Lucide
 import {
   Grid,
@@ -232,6 +250,7 @@ import {
   LogIn,
   Store,
   Scissors,
+  Smartphone,
 } from "lucide-vue-next";
 import { faShoppingCart } from "@fortawesome/free-solid-svg-icons";
 import ConfirmModal from "@/components/ConfirmModal.vue";

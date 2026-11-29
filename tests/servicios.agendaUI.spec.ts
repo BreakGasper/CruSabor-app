@@ -484,7 +484,7 @@ describe('PanelServicios', () => {
     __reset({
       tiendas: { [T]: tienda() },
       servicios: { [T]: { s1: servicio(), s2: servicio({ nombre: 'Barba', activo: false }), s3: servicio({ nombre: 'Tinte' }) } },
-      citas: { [T]: { k1: citaDoc({ creadaEn: reciente }), k2: citaDoc({ estado: 'confirmada', fecha: MARTES, inicio: '09:00', fin: '10:00', creadaEn: '2026-01-01T00:00:00Z' }), k3: citaDoc({ estado: 'completada', fecha: '2026-01-05', creadaEn: '2026-01-01T00:00:00Z' }) } },
+      citas: { [T]: { k1: citaDoc({ creadaEn: reciente, fecha: sumarDias(HOY, 2) }), k2: citaDoc({ estado: 'confirmada', fecha: sumarDias(HOY, 3), inicio: '09:00', fin: '10:00', creadaEn: '2026-01-01T00:00:00Z' }), k3: citaDoc({ estado: 'completada', fecha: '2026-01-05', creadaEn: '2026-01-01T00:00:00Z' }) } },
       cotizaciones: { [T]: { q1: { servicioNombre: 'X', clienteNombre: 'Ana', estado: 'pendiente', creadaEn: reciente }, q2: { servicioNombre: 'Y', clienteNombre: 'Ana', estado: 'en_revision', creadaEn: '2026-01-01T00:00:00Z' }, q3: { servicioNombre: 'Z', clienteNombre: 'Ana', estado: 'aceptada', creadaEn: '2026-01-01T00:00:00Z' } } },
       clientesServicio: { [T]: { c1: { nombre: 'Ana', telefono: '3312345678', citas: 2, cotizaciones: 3, ultimaActividad: reciente }, c2: { nombre: 'Beto', telefono: '3300000002', citas: 1, cotizaciones: 0, ultimaActividad: '2026-01-01T00:00:00Z' } } },
     });
