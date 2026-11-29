@@ -15,19 +15,19 @@
   </Transition>
 
   <!-- Pasos cuando el navegador no abre el instalador solo (iPhone, Safari, etc.) -->
-  <div v-if="instrucciones" class="dialog-overlay" :class="{ 'con-flecha': esIOS }" data-testid="instrucciones-instalar" @click.self="cerrarInstrucciones">
+  <div v-if="instrucciones" class="dialog-overlay" :class="{ 'con-flecha': pasosIOS && esIOS }" data-testid="instrucciones-instalar" @click.self="cerrarInstrucciones">
     <section class="dialogo" role="dialog" aria-modal="true" aria-label="Cómo instalar Crustore">
       <header>
         <strong>📲 Instala Crustore en 3 pasos</strong>
         <button type="button" class="cerrar" aria-label="Cerrar" @click="cerrarInstrucciones">✕</button>
       </header>
 
-      <p v-if="plataforma === 'ios-navegador-interno'" class="aviso" data-testid="aviso-navegador-interno">
+      <p v-if="pasosIOS && plataforma === 'ios-navegador-interno'" class="aviso" data-testid="aviso-navegador-interno">
         Estás dentro de otra app (Facebook, Instagram…). Primero ábrela en <b>Safari</b>: toca los tres puntos o el icono de compartir y elige «Abrir en Safari».
       </p>
 
       <!-- iPhone -->
-      <ol v-if="esIOS" class="pasos" data-testid="pasos-ios">
+      <ol v-if="pasosIOS" class="pasos" data-testid="pasos-ios">
         <li>
           <span class="ico" aria-hidden="true">⬆️</span>
           <span v-if="navegador === 'chrome'">Toca <b>Compartir</b> en la barra de direcciones, <b>arriba a la derecha</b>.</span>
@@ -37,10 +37,10 @@
         <li><span class="ico" aria-hidden="true">➕</span><span>Desliza el menú y toca <b>«Agregar a inicio»</b>.</span></li>
         <li><span class="ico" aria-hidden="true">✅</span><span>Toca <b>«Agregar»</b>. ¡Listo! Crustore queda como icono en tu pantalla.</span></li>
       </ol>
-      <p v-if="esIOS && navegador === 'otro' && plataforma === 'ios'" class="nota" data-testid="nota-safari">Si no encuentras «Agregar a inicio», abre esta página en Safari y repite los pasos.</p>
+      <p v-if="pasosIOS && esIOS && navegador === 'otro' && plataforma === 'ios'" class="nota" data-testid="nota-safari">Si no encuentras «Agregar a inicio», abre esta página en Safari y repite los pasos.</p>
 
       <!-- Android sin instalador directo -->
-      <ol v-if="!esIOS" class="pasos" data-testid="pasos-android">
+      <ol v-if="!pasosIOS" class="pasos" data-testid="pasos-android">
         <li><span class="ico" aria-hidden="true">⋮</span><span>Toca el menú del navegador <b>⋮</b> (arriba a la derecha).</span></li>
         <li><span class="ico" aria-hidden="true">➕</span><span>Elige <b>«Instalar app»</b> o <b>«Agregar a la pantalla de inicio»</b>.</span></li>
         <li><span class="ico" aria-hidden="true">✅</span><span>Confirma. ¡Listo! Crustore queda como icono en tu pantalla.</span></li>
@@ -50,8 +50,8 @@
     </section>
 
     <!-- Flecha que señala dónde está el botón Compartir -->
-    <div v-if="esIOS && navegador === 'safari'" class="flecha flecha-abajo" aria-hidden="true" data-testid="flecha-abajo"><span>Compartir</span>⬇️</div>
-    <div v-else-if="esIOS && navegador === 'chrome'" class="flecha flecha-arriba" aria-hidden="true" data-testid="flecha-arriba">↗️<span>Compartir</span></div>
+    <div v-if="pasosIOS && esIOS && navegador === 'safari'" class="flecha flecha-abajo" aria-hidden="true" data-testid="flecha-abajo"><span>Compartir</span>⬇️</div>
+    <div v-else-if="pasosIOS && esIOS && navegador === 'chrome'" class="flecha flecha-arriba" aria-hidden="true" data-testid="flecha-arriba">↗️<span>Compartir</span></div>
   </div>
 </template>
 
@@ -64,8 +64,11 @@ import { useInstalarApp } from '@/composables/useInstalarApp';
  * Invita a instalar la app. El aviso aparece unos segundos después de abrir la portada y, si la persona dice
  * «Ahora no», no vuelve a salir en dos semanas. La opción «Instalar app» del menú lateral abre el mismo flujo.
  */
-const { mostrarAviso, instrucciones, plataforma, navegador, instalar, posponer, cerrarInstrucciones } = useInstalarApp();
+const { mostrarAviso, instrucciones, plataforma, navegador, pasosDe, instalar, posponer, cerrarInstrucciones } = useInstalarApp();
+/** ¿Este aparato es un iPhone? (la flecha solo tiene sentido ahí) */
 const esIOS = computed(() => plataforma.value === 'ios' || plataforma.value === 'ios-navegador-interno');
+/** Qué pasos mostrar: los que se pidieron desde el menú o, si no, los del propio aparato */
+const pasosIOS = computed(() => (pasosDe.value ? pasosDe.value === 'ios' : esIOS.value));
 
 const visible = ref(false);
 let temporizador: ReturnType<typeof setTimeout> | undefined;

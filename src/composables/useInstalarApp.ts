@@ -18,6 +18,7 @@ export type PlataformaInstalacion = 'ios' | 'ios-navegador-interno' | 'android' 
 const evento = ref<any>(null); // el aviso del navegador, listo para abrirse
 const instalada = ref(false);
 const instrucciones = ref(false); // ¿se están mostrando los pasos manuales?
+const pasosDe = ref<'ios' | 'android' | null>(null); // pasos pedidos a propósito desde el menú (si no, los del aparato)
 const pospuestoHasta = ref(0);
 let escuchando = false;
 
@@ -111,8 +112,19 @@ export function useInstalarApp() {
         evento.value = null; // si falla, se cae a los pasos manuales
       }
     }
+    pasosDe.value = null; // los del propio aparato
     instrucciones.value = true;
     return 'instrucciones';
+  }
+
+  /** Desde el menú: «Instalar en iPhone» muestra siempre los pasos; «Instalar en Android» abre el instalador si el navegador lo permite */
+  async function instalarEn(destino: 'ios' | 'android'): Promise<void> {
+    if (destino === 'android' && evento.value?.prompt) {
+      await instalar();
+      return;
+    }
+    pasosDe.value = destino;
+    instrucciones.value = true;
   }
 
   function posponer(dias = DIAS_POSPUESTO) {
@@ -129,7 +141,14 @@ export function useInstalarApp() {
     navegador: computed(() => navegadorIOS()),
     instalar,
     posponer,
-    cerrarInstrucciones: () => (instrucciones.value = false),
+    cerrarInstrucciones: () => {
+      instrucciones.value = false;
+      pasosDe.value = null;
+    },
+    pasosDe,
+    instalarEn,
+    /** ¿Ya la tiene instalada o la abrió como app? (entonces el menú no ofrece instalar) */
+    yaInstalada: computed(() => instalada.value || esModoApp()),
   };
 }
 
@@ -138,6 +157,7 @@ export function __reiniciarInstalarApp() {
   evento.value = null;
   instalada.value = false;
   instrucciones.value = false;
+  pasosDe.value = null;
   pospuestoHasta.value = 0;
   escuchando = false;
 }

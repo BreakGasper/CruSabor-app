@@ -237,3 +237,90 @@ describe('InstalarApp (pasos en iPhone, con flecha)', () => {
     w.unmount();
   });
 });
+
+describe('menú «Instalar en iPhone / Android»', () => {
+  it('instalarEn(ios) muestra siempre los pasos de iPhone, aunque el aparato sea otro', async () => {
+    ponerUA(UA_ANDROID);
+    const app = useInstalarApp();
+    await app.instalarEn('ios');
+    expect(app.instrucciones.value).toBe(true);
+    expect(app.pasosDe.value).toBe('ios');
+    app.cerrarInstrucciones();
+    expect(app.pasosDe.value).toBeNull();
+  });
+
+  it('instalarEn(android) abre el instalador del navegador si lo hay; si no, los pasos', async () => {
+    ponerUA(UA_ANDROID);
+    const app = useInstalarApp();
+    const e = avisoDelNavegador('accepted');
+    await app.instalarEn('android');
+    expect(e.prompt).toHaveBeenCalledOnce();
+    expect(app.instrucciones.value).toBe(false);
+
+    __reiniciarInstalarApp();
+    const sin = useInstalarApp();
+    await sin.instalarEn('android');
+    expect(sin.instrucciones.value).toBe(true);
+    expect(sin.pasosDe.value).toBe('android');
+  });
+
+  it('ya instalada: el menú no ofrece instalar', () => {
+    ponerUA(UA_ANDROID);
+    const app = useInstalarApp();
+    expect(app.yaInstalada.value).toBe(false);
+    window.dispatchEvent(new Event('appinstalled'));
+    expect(app.yaInstalada.value).toBe(true);
+  });
+
+  it('el diálogo muestra los pasos pedidos desde el menú (sin flecha si el aparato no es iPhone)', async () => {
+    vi.useFakeTimers();
+    ponerUA(UA_ANDROID);
+    const w = mount(InstalarApp, { global: { stubs: { LogoCrustore: true, Transition: false } } });
+    await useInstalarApp().instalarEn('ios');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(w.find('[data-testid="pasos-ios"]').exists()).toBe(true);
+    expect(w.find('[data-testid="pasos-android"]').exists()).toBe(false);
+    expect(w.find('[data-testid="flecha-abajo"]').exists()).toBe(false); // el aparato es Android: la flecha no tiene sentido
+    w.unmount();
+  });
+
+  it('el diálogo de iPhone con aparato Android muestra los pasos de Android al pedirlos', async () => {
+    vi.useFakeTimers();
+    ponerUA(UA_IPHONE);
+    const w = mount(InstalarApp, { global: { stubs: { LogoCrustore: true, Transition: false } } });
+    await useInstalarApp().instalarEn('android');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(w.find('[data-testid="pasos-android"]').exists()).toBe(true);
+    expect(w.find('[data-testid="pasos-ios"]').exists()).toBe(false);
+    w.unmount();
+  });
+});
+
+describe('Home: entradas del menú', () => {
+  it('muestra «Instalar en iPhone» e «Instalar en Android» y abren sus pasos', async () => {
+    ponerUA(UA_PC);
+    const { shallowMount } = await import('@vue/test-utils');
+    const { default: Home } = await import('@/modules/home/views/Home.vue');
+    const w = shallowMount(Home);
+    const ios = w.find('[data-testid="menu-instalar-ios"]');
+    const android = w.find('[data-testid="menu-instalar-android"]');
+    expect(ios.text()).toBe('Instalar en iPhone');
+    expect(android.text()).toBe('Instalar en Android');
+    await ios.trigger('click');
+    expect(useInstalarApp().pasosDe.value).toBe('ios');
+    useInstalarApp().cerrarInstrucciones();
+    await android.trigger('click');
+    expect(useInstalarApp().pasosDe.value).toBe('android');
+    w.unmount();
+  });
+
+  it('si la app ya está instalada, el menú no las muestra', async () => {
+    ponerUA(UA_PC);
+    window.dispatchEvent(new Event('appinstalled'));
+    const { shallowMount } = await import('@vue/test-utils');
+    const { default: Home } = await import('@/modules/home/views/Home.vue');
+    const w = shallowMount(Home);
+    expect(w.find('[data-testid="menu-instalar-ios"]').exists()).toBe(false);
+    w.unmount();
+  });
+});

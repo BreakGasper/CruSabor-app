@@ -102,10 +102,16 @@
             Servicios
           </a>
         </li>
-        <li v-if="puedeOfrecerApp">
-          <a href="#" data-testid="menu-instalar" @click.prevent="instalarDesdeMenu">
+        <li v-if="!yaInstalada">
+          <a href="#" data-testid="menu-instalar-ios" @click.prevent="instalarDesdeMenu('ios')">
             <Smartphone class="icon" />
-            Instalar app
+            Instalar en iPhone
+          </a>
+        </li>
+        <li v-if="!yaInstalada">
+          <a href="#" data-testid="menu-instalar-android" @click.prevent="instalarDesdeMenu('android')">
+            <Smartphone class="icon" />
+            Instalar en Android
           </a>
         </li>
       </ul>
@@ -229,10 +235,10 @@ const showScrollTop = ref(false);
 const showConfirmLogout = ref(false);
 
 // Instalar la app como icono en el teléfono (aviso flotante y entrada del menú)
-const { puedeOfrecer: puedeOfrecerApp, instalar: instalarApp } = useInstalarApp();
-function instalarDesdeMenu() {
+const { yaInstalada, instalarEn } = useInstalarApp();
+function instalarDesdeMenu(destino: 'ios' | 'android') {
   menuAbierto.value = false;
-  void instalarApp();
+  void instalarEn(destino);
 }
 // Importar iconos Lucide
 import {
