@@ -96,6 +96,7 @@
 </template>
 
 <script setup lang="ts">
+import { irAScroll } from '@/utils/scrollPantalla';
 import { ref, reactive } from 'vue';
 import Swal from 'sweetalert2';
 import AdminTopbar from '../components/AdminTopbar.vue';
@@ -194,7 +195,7 @@ function editar(b: Banner) {
     fechaInicio: b.fechaInicio || '',
     fechaFin: b.fechaFin || '',
   });
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  irAScroll(0, true);
 }
 
 function cancelarEdicion() {

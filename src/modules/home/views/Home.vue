@@ -216,6 +216,7 @@ import BannersCarousel from "../components/BannersCarousel.vue";
 import SelectorModo from "@/modules/servicios/components/SelectorModo.vue";
 const InstalarApp = defineAsyncComponent(() => import("@/components/InstalarApp.vue"));
 import { useInstalarApp } from "@/composables/useInstalarApp";
+import { elementoDeScroll, irAScroll, posicionDeScroll } from "@/utils/scrollPantalla";
 const ServiciosRecientes = defineAsyncComponent(() => import("@/modules/servicios/components/ServiciosRecientes.vue"));
 import MarcaCrustore from "@/components/MarcaCrustore.vue";
 import LogoCrustore from "@/components/LogoCrustore.vue";
@@ -364,14 +365,11 @@ function irAlInicio() {
 
 function handleScroll() {
   // La barra superior siempre queda visible; solo se controla el botón de subir
-  showScrollTop.value = window.scrollY > 200;
+  showScrollTop.value = posicionDeScroll() > 200;
 }
 
 function scrollToTop() {
-  window.scrollTo({
-    top: 0,
-    behavior: "smooth", // scroll suave
-  });
+  irAScroll(0, true); // scroll suave
 }
 
 function handleBack() {
@@ -389,11 +387,11 @@ onMounted(() => {
   }*/
 });
 onMounted(() => {
-  window.addEventListener("scroll", handleScroll);
+  elementoDeScroll().addEventListener("scroll", handleScroll, { passive: true });
 });
 
 onUnmounted(() => {
-  window.removeEventListener("scroll", handleScroll);
+  elementoDeScroll().removeEventListener("scroll", handleScroll);
 });
 
 onMounted(() => {

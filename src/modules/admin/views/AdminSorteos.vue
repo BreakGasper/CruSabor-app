@@ -87,6 +87,7 @@
 </template>
 
 <script setup lang="ts">
+import { irAScroll } from '@/utils/scrollPantalla';
 import { computed, onMounted, reactive, ref } from 'vue';
 import Swal from 'sweetalert2';
 import AdminTopbar from '../components/AdminTopbar.vue';
@@ -174,7 +175,7 @@ function editar(s: Sorteo) {
   editandoId.value = s.id;
   imagenAlEditar.value = s.imagenUrl || '';
   Object.assign(form, { imagenUrl: s.imagenUrl || '', titulo: s.titulo, premio: s.premio, descripcion: s.descripcion, fechaInicio: s.fechaInicio || '', fechaFin: s.fechaFin || '', activo: s.activo });
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  irAScroll(0, true);
 }
 
 async function borrar(s: Sorteo) {

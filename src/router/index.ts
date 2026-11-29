@@ -6,7 +6,7 @@ import aboutRoutes from "../modules/about";
 import studioRoutes from '@/modules/studio/studioRoutes'
 import serviciosRoutes from '@/modules/servicios/serviciosRoutes'
 import { guardSesion } from './guardSesion'
-import { comportamientoDeScroll } from './scroll'
+import { comportamientoDeScroll, guardarPosicion } from './scroll'
 
 const routes = [...homeRoutes, ...aboutRoutes, ...storeRoutes, ...studioRoutes, ...serviciosRoutes, ...adminRoutes];
 
@@ -23,6 +23,10 @@ router.beforeEach((to) => {
 });
 
 router.beforeEach(guardSesion);
+// Antes de salir se anota hasta dónde se había bajado (para «Atrás»)
+router.beforeEach((_to, from) => {
+  guardarPosicion(from);
+});
 
 /**
  * Las pantallas se descargan al entrar a ellas. Si se publicó una versión nueva mientras la app estaba abierta, el archivo
