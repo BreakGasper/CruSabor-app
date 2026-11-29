@@ -22,4 +22,27 @@ router.beforeEach((to) => {
 
 router.beforeEach(guardSesion);
 
+/**
+ * Las pantallas se descargan al entrar a ellas. Si se publicó una versión nueva mientras la app estaba abierta, el archivo
+ * de la pantalla que se pide ya no existe: se recarga una sola vez para tomar la versión nueva (en lugar de quedarse en blanco).
+ */
+const ERROR_DE_PANTALLA = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
+router.onError((err, to) => {
+  if (!ERROR_DE_PANTALLA.test(String((err as Error)?.message ?? err))) return;
+  try {
+    if (sessionStorage.getItem('pantalla-recargada')) return; // ya se intentó: no se hace un ciclo
+    sessionStorage.setItem('pantalla-recargada', '1');
+  } catch {
+    /* sin almacenamiento: se recarga igual una vez por visita */
+  }
+  window.location.assign(to?.fullPath || '/');
+});
+router.afterEach(() => {
+  try {
+    sessionStorage.removeItem('pantalla-recargada');
+  } catch {
+    /* nada */
+  }
+});
+
 export default router;

@@ -15,7 +15,7 @@
         @click="verPromocion(t.promo.id)"
       >
         <div class="banner">
-          <img loading="lazy" :src="t.banner" :alt="t.promo.titulo" @error="onImgError" />
+          <img loading="lazy" decoding="async" :src="imagenOptimizada(t.banner, 700)" :alt="t.promo.titulo" @error="onImgError" />
           <span v-if="t.descuento > 0" class="descuento">-{{ t.descuento }}%</span>
         </div>
 
@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { imagenOptimizada } from "@/utils/imagenOptimizada";
 /**
  * "Destacados" de la portada: las promociones vigentes de las tiendas.
  *

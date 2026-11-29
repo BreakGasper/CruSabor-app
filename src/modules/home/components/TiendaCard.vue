@@ -1,8 +1,8 @@
 <template>
   <article class="tienda-card" @click="$emit('abrir', tienda)">
     <div class="banner">
-      <img loading="lazy" :src="tienda.bannerUrl || tienda.logoUrl || placeholderBanner" :alt="tienda.nombreTienda" @error="onImgError" />
-      <img v-if="tienda.logoUrl" class="logo" :src="tienda.logoUrl" alt="" @error="onLogoError" />
+      <img loading="lazy" decoding="async" :src="imagenOptimizada(tienda.bannerUrl || tienda.logoUrl, 700) || placeholderBanner" :alt="tienda.nombreTienda" @error="onImgError" />
+      <img v-if="tienda.logoUrl" class="logo" decoding="async" :src="imagenOptimizada(tienda.logoUrl, 160)" alt="" @error="onLogoError" />
     </div>
 
     <div class="cuerpo">
@@ -37,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+import { imagenOptimizada } from "@/utils/imagenOptimizada";
 import { vendeProductos, ofreceServicios } from '@/modules/servicios/negocio';
 /**
  * Tarjeta de tienda: banner a todo lo ancho con el logo encima, nombre en negritas con el

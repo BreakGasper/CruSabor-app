@@ -17,7 +17,7 @@
         <!-- La imagen va completa, sin texto encima (el banner suele traer su propio texto): el nombre, el premio y
              los logos van en un panel aparte debajo, siempre legible -->
         <div class="sorteo-media">
-          <img v-if="s.imagenUrl" :src="s.imagenUrl" :alt="s.titulo" class="banner-img sorteo-img" loading="lazy" />
+          <img v-if="s.imagenUrl" :src="imagenOptimizada(s.imagenUrl, 1000)" :alt="s.titulo" class="banner-img sorteo-img" decoding="async" />
           <div v-else class="banner-img sorteo-fondo" aria-hidden="true"><span>🎁</span></div>
         </div>
 
@@ -51,14 +51,14 @@
 
       <!-- Banners normales del administrador -->
       <button
-        v-for="b in banners"
+        v-for="(b, i) in banners"
         :key="b.id"
         type="button"
         class="banner"
         :class="{ clickeable: !!b.enlace }"
         @click="abrir(b)"
       >
-        <img :src="b.imagenUrl" :alt="b.titulo || 'Promoción'" class="banner-img" loading="lazy" />
+        <img :src="imagenOptimizada(b.imagenUrl, 1000)" :alt="b.titulo || 'Promoción'" class="banner-img" :loading="i === 0 ? 'eager' : 'lazy'" :fetchpriority="i === 0 ? 'high' : 'auto'" decoding="async" />
         <div v-if="b.titulo || b.subtitulo" class="banner-texto">
           <strong v-if="b.titulo">{{ b.titulo }}</strong>
           <span v-if="b.subtitulo">{{ b.subtitulo }}</span>
@@ -81,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import { imagenOptimizada } from "@/utils/imagenOptimizada";
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import placeholderLogo from '@/assets/icons/user_back_profile.png';

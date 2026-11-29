@@ -2,7 +2,7 @@ import { ref as vueRef, computed, onMounted } from "vue";
 import type { Ref } from "vue";
 import { useEstadoTiendas } from "@/composables/useMembresia";
 import { db } from "@/firebase";
-import { ref as dbRef, onValue, push, set, update } from "@/services/baseDatos";
+import { ref as dbRef, onValue, push, set, update, get, query, limitToLast } from "@/services/baseDatos";
 import type { Producto } from "@/types/Producto";
 
 /* =========================================================================
@@ -180,6 +180,11 @@ export interface UseArticulosOpciones {
    * tienda necesita verlos todos: pasa true en esas pantallas.
    */
   incluirTiendasInactivas?: boolean;
+  /**
+   * Portada: primero se piden SOLO los últimos `rapido` artículos (llegan casi al instante aunque el catálogo sea
+   * enorme) y enseguida se carga el catálogo completo en segundo plano, que reemplaza a esa primera tanda.
+   */
+  rapido?: number;
 }
 
 export function useArticulos(opciones: UseArticulosOpciones = {}) {
@@ -205,10 +210,26 @@ export function useArticulos(opciones: UseArticulosOpciones = {}) {
 
   onMounted(() => {
     const articulosRef = dbRef(db, "articulos");
+    let completo = false; // ¿ya llegó el catálogo entero? (la tanda rápida ya no debe pisarlo)
+
+    if (opciones.rapido && opciones.rapido > 0) {
+      // Las claves de Firebase son cronológicas: las últimas son las publicaciones más nuevas
+      get(query(articulosRef, limitToLast(opciones.rapido)))
+        .then((snap) => {
+          if (completo) return;
+          const data = snap.val() || {};
+          crudos.value = Object.keys(data).map((artId) => ({ ...data[artId], articuloId: artId }));
+          loading.value = false;
+        })
+        .catch(() => {
+          /* si falla, el catálogo completo (abajo) llega igual */
+        });
+    }
 
     onValue(
       articulosRef,
       (snapshot) => {
+        completo = true;
         const data = snapshot.val();
         if (!data) {
           crudos.value = [];

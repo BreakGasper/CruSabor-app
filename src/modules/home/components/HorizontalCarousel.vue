@@ -17,7 +17,8 @@
           <div class="img-container" @click="verDetalle(p)">
             <img
               loading="lazy"
-              :src="FIREBASE_STORAGE_BASE_URL+imagenUrl(p.url) || defaultImg"
+              decoding="async"
+              :src="imagenOptimizada(FIREBASE_STORAGE_BASE_URL + imagenUrl(p.url), 520) || defaultImg"
               @error="onImgError"
               :alt="p.nombre"
             />
@@ -125,6 +126,7 @@
 <script setup lang="ts">
 import '@/modules/home/styles/HorizontalCarousel.css';
 import { FIREBASE_STORAGE_BASE_URL, imagenUrl } from '@/constants/firebase_util';
+import { imagenOptimizada } from '@/utils/imagenOptimizada';
 import defaultImg from '@/assets/icons/default_articulo.png';
 import { watch, reactive, onMounted } from 'vue';
 import { useHorizontalCarousel } from '@/modules/home/scripts/useHorizontalCarousel';

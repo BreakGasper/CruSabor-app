@@ -1,17 +1,4 @@
-import CategoriasList from "./components/CategoriasList.vue";
-import FavoritosList from "./components/FavoritosList.vue";
 import HomeView from "./views/Home.vue";
-import CartView from '@/modules/home/components/CartView.vue'; 
-import PerfilUsuario from "./views/PerfilUsuario.vue";
-import Login from "@/modules/home/components/Login.vue"
-import Register from "@/modules/home/components/Register.vue"; 
-import CartCheckout from "@/modules/home/components/CartCheckout.vue";
-import PedidoList from "@/modules/home/components/PedidoList.vue";
-import PedidoDetalle from "./components/PedidoDetalle.vue";
-import { Component } from "lucide-vue-next";
-import ArticulosCategorias from "./components/ArticulosCategorias.vue";
-import TiendasList from "./components/TiendasList.vue";
-import ProductosList from "./components/ProductosList.vue";
 
 export default [
   {
@@ -34,56 +21,56 @@ export default [
   {
     path: '/cart',
     name: 'Cart',
-    component: CartView, // aquí registras tu CartView
+    component: () => import("@/modules/home/components/CartView.vue"), // aquí registras tu CartView
   },
   {
     path: '/favoritos',
     name: 'Favoritos',
-    component: FavoritosList, // aquí registras tu FavoritosList
+    component: () => import("./components/FavoritosList.vue"), // aquí registras tu FavoritosList
   },{
     path: '/tiendas',
     name: 'Tiendas',
-    component: TiendasList,
+    component: () => import("./components/TiendasList.vue"),
     },{
     path: '/productos',
     name: 'Productos',
-    component: ProductosList,
+    component: () => import("./components/ProductosList.vue"),
     },{
     path: '/categoria',
     name: 'Categoria',
-    component: CategoriasList, // aquí registras tu CategoriasList
+    component: () => import("./components/CategoriasList.vue"), // aquí registras tu CategoriasList
   }
   ,{
     path: '/perfil',
     name: 'Perfil',
-    component: PerfilUsuario, // aquí registras tu PerfilUsuario
+    component: () => import("./views/PerfilUsuario.vue"), // aquí registras tu PerfilUsuario
   },
   {
     path: '/login',
     name: 'Login',
-    component: Login, // aquí registras tu Login
+    component: () => import("@/modules/home/components/Login.vue"), // aquí registras tu Login
   },{
     path: '/register',
     name: 'register',
-    component:Register, // aquí registras tu Login
+    component: () => import("@/modules/home/components/Register.vue"), // aquí registras tu Login
   },{
     path: '/checkout',
     name: 'checkout',
-    component: CartCheckout, // aquí registras tu Checkout
+    component: () => import("@/modules/home/components/CartCheckout.vue"), // aquí registras tu Checkout
   },{
     path: '/pedidos',
     name: 'pedidos',
-    component: PedidoList, // aquí registras tu Checkout
+    component: () => import("@/modules/home/components/PedidoList.vue"), // aquí registras tu Checkout
   },
   {
     path: "/pedido/:id",
     name: "PedidoDetallePage", 
-    component: PedidoDetalle,
+    component: () => import("./components/PedidoDetalle.vue"),
     props: true
   }, {
     path: "/categoriaArticulos/:id/:categoriaNombre",
     name: "categoriaArticulos", 
-    component: ArticulosCategorias,
+    component: () => import("./components/ArticulosCategorias.vue"),
     props: true
   }
 ];
