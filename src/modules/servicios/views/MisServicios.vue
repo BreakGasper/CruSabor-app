@@ -166,6 +166,7 @@ import { useRoute, useRouter } from 'vue-router';
 import Swal from 'sweetalert2';
 import PageHeader from '@/components/PageHeader.vue';
 import { uploadImage } from '@/composables/useCloudinary';
+import { useBorrador } from '@/composables/useBorrador';
 import { recortarFotos } from '@/utils/recortarFoto';
 import { useTiendas } from '@/composables/useTiendas';
 import { CATEGORIAS_SERVICIO, type Servicio, type TipoPrecio, type Contratacion } from '../tipos';
@@ -221,10 +222,25 @@ const guardando = ref(false);
 const subiendo = ref(false);
 const entrada = ref<HTMLInputElement | null>(null);
 
+// Borrador del servicio NUEVO (al editar no): si la app se cierra con el diálogo a medias, se reabre como estaba
+const borrador = useBorrador<any>({
+  clave: `servicio-nuevo:${String(route.params.id ?? '')}`,
+  leer: () => ({ abierto: dialogo.value, form: JSON.parse(JSON.stringify(form)) }),
+  hayCambios: () => !editandoId.value && dialogo.value && (form.nombre.trim() !== '' || form.descripcion.trim() !== '' || form.fotos.length > 0 || form.categoria !== ''),
+  restaurar: (d) => {
+    Object.assign(form, d.form ?? {});
+    if (d.abierto) dialogo.value = true;
+  },
+});
+
 onMounted(async () => {
   if (!esDueno.value) return;
   const t = await obtenerTienda(tiendaId.value);
   modalidadTienda.value = modalidadDe(t);
+  if (!editandoId.value && (await borrador.recuperar())) {
+    Swal.fire({ toast: true, position: 'bottom', timer: 3500, showConfirmButton: false, icon: 'info', title: 'Recuperamos el servicio que estabas capturando' });
+    return;
+  }
   if (!editandoId.value) form.modalidad = permitidas.value.includes('local') && modalidadTienda.value !== 'domicilio' ? 'local' : permitidas.value[0];
 });
 
@@ -273,6 +289,7 @@ async function guardar() {
     await guardarServicio(tiendaId.value, editandoId.value, { ...form, fotos: [...form.fotos], profesionalIds: [...form.profesionalIds] }, modalidadTienda.value);
     Swal.fire({ toast: true, position: 'bottom', timer: 1600, showConfirmButton: false, icon: 'success', title: editandoId.value ? 'Servicio actualizado' : 'Servicio publicado' });
     dialogo.value = false;
+    if (!editandoId.value) await borrador.descartar(true);
     reiniciar();
   } catch (e: any) {
     await Swal.fire({ icon: 'warning', title: 'No se pudo guardar', text: mensajeError(e) });

@@ -39,6 +39,7 @@ let cleanups: Array<() => void> = [];
 afterEach(() => { cleanups.forEach((c) => c()); cleanups = []; });
 
 beforeEach(() => {
+  localStorage.clear(); // los borradores de otras pruebas no deben reaparecer
   __reset({ articulos: {}, categorias: {} });
   routerMock.replace.mockClear();
   routerMock.back.mockClear();

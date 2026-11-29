@@ -7,10 +7,23 @@
       <component :is="BotonDatosPrueba" v-if="BotonDatosPrueba && !isEdit" :al-llenar="llenarConDatosPrueba" />
       <h1 class="title">{{ isEdit ? 'Editar Artículo' : 'Registrar Artículo' }}</h1>
       <p class="subtitle">Rápido y fácil ✨</p>
-      <div class="step-indicator">
-        <span v-for="n in 3" :key="n" :class="{ active: step >= n }">{{
-          n
-        }}</span>
+      <div class="paso-y-vista">
+        <div class="step-indicator">
+          <span v-for="n in 3" :key="n" :class="{ active: step >= n }">{{
+            n
+          }}</span>
+        </div>
+        <!-- Vista previa de cómo lo verá un cliente, a un lado de los números de los pasos -->
+        <button
+          type="button"
+          class="btn-vista-top"
+          data-testid="abrir-vista-previa"
+          aria-label="Ver vista previa del artículo"
+          :disabled="!!fotoPorRecortar"
+          @click="vistaPreviaAbierta = true"
+        >
+          <span aria-hidden="true">👁️</span> Vista previa
+        </button>
       </div>
     </div>
 
@@ -507,18 +520,6 @@
         </div>
       </div>
     </div>
-    <!-- Botón flotante: vista previa de cómo lo verá un cliente -->
-    <button
-      v-if="!fotoPorRecortar && !vistaPreviaAbierta"
-      type="button"
-      class="fab-vista"
-      data-testid="abrir-vista-previa"
-      aria-label="Ver vista previa del artículo"
-      @click="vistaPreviaAbierta = true"
-    >
-      <span aria-hidden="true">👁️</span> Vista previa
-    </button>
-
     <VistaPreviaArticulo
       :visible="vistaPreviaAbierta"
       :articulo="articuloVista"
@@ -592,6 +593,7 @@ import { tiendasSinMembresiaVigente, MOTIVO_SIN_MEMBRESIA_LABEL } from '@/compos
 import { Html5Qrcode } from 'html5-qrcode';
 import TopBarFija from '@/components/TopBarFija.vue';
 import RecortadorImagen from '@/components/RecortadorImagen.vue';
+import { useBorrador } from '@/composables/useBorrador';
 import VistaPreviaArticulo, { type ArticuloVista } from '@/modules/store/components/VistaPreviaArticulo.vue';
 import { computed } from 'vue';
 
@@ -683,6 +685,7 @@ function instantanea(): string {
 
 const hayCambiosSinGuardar = () => instantanea() !== estadoInicial.value;
 
+
 async function intentarSalir() {
   if (guardando.value) return; // a media subida, mejor no soltar la pantalla
   if (!hayCambiosSinGuardar()) {
@@ -704,7 +707,10 @@ async function intentarSalir() {
     cancelButtonColor: 'var(--color-bg-blue-ligth)',
     reverseButtons: true,
   });
-  if (isConfirmed) router.back();
+  if (isConfirmed) {
+    await borrador.descartar(); // salió a propósito: ya no hay nada que recuperar
+    router.back();
+  }
 }
 
 const colores = ref([
@@ -1109,6 +1115,12 @@ onMounted(async () => {
     }
   }
 
+  // Alta de producto: si se había empezado a capturar y la app se cerró o recargó, se recupera
+  if (!isEdit.value && (await borrador.recuperar())) {
+    Swal.fire({ toast: true, position: 'bottom', timer: 3500, showConfirmButton: false, icon: 'info', title: 'Recuperamos lo que llevabas capturado' });
+    return; // el punto de partida sigue siendo el formulario vacío: lo recuperado cuenta como cambio
+  }
+
   // Punto de partida definitivo: en edición, lo ya publicado no cuenta como cambio
   estadoInicial.value = instantanea();
 });
@@ -1227,6 +1239,47 @@ function nextStep() {
 /* ---------- Variantes opcionales ---------- */
 /** Sin variantes se guarda solo la base, con color, tamaño y material genéricos para que el artículo entre en los filtros */
 const usarVariantes = ref(false);
+
+/* ---------- Borrador: lo capturado sobrevive a salir un momento de la app ---------- */
+/** Datos simples del formulario (sin File ni URLs temporales, que no sobreviven a una recarga) */
+function formSerializable() {
+  const f: any = JSON.parse(JSON.stringify(form.value, (k, v) => (k === '_file' ? undefined : v)));
+  if (typeof f.url === 'string' && f.url.startsWith('blob:')) f.url = '';
+  f.variantes = (Array.isArray(f.variantes) ? f.variantes : Object.values(f.variantes || {})).map((v: any) => ({
+    ...v,
+    url: typeof v?.url === 'string' && v.url.startsWith('blob:') ? '' : v?.url,
+  }));
+  return f;
+}
+const borrador = useBorrador<any>({
+  clave: `articulo-nuevo:${props.tiendaId}`,
+  leer: () => ({ step: step.value, precioDisplay: precioDisplay.value, precioValue: precioValue.value, usarVariantes: usarVariantes.value, form: formSerializable() }),
+  archivos: () => {
+    const salida: Record<string, File | null | undefined> = { principal: imagenFile.value };
+    (form.value.variantes as any[]).forEach((v, i) => (salida[`v${i}`] = v?._file));
+    return salida;
+  },
+  hayCambios: () => !isEdit.value && hayCambiosSinGuardar(),
+  restaurar: (d, archivos) => {
+    form.value = { ...form.value, ...d.form, tiendaId: props.tiendaId, tiendaNombre: props.tiendaNombre };
+    precioDisplay.value = d.precioDisplay ?? '';
+    precioValue.value = Number(d.precioValue) || 0;
+    usarVariantes.value = !!d.usarVariantes;
+    step.value = Math.min(3, Math.max(1, Number(d.step) || 1));
+    if (archivos.principal) {
+      imagenFile.value = archivos.principal;
+      form.value.url = URL.createObjectURL(archivos.principal);
+    }
+    (form.value.variantes as any[]).forEach((v, i) => {
+      const f = archivos[`v${i}`];
+      if (f) {
+        v._file = f;
+        v.url = URL.createObjectURL(f);
+      }
+    });
+  },
+});
+
 const varianteBase = computed<any>(() => (form.value.variantes as any[]).find((v) => v.isDefault) ?? null);
 
 async function alternarVariantes(activar: boolean, casilla?: HTMLInputElement) {
@@ -1377,6 +1430,7 @@ async function submitForm() {
     });
 
     // Al terminar, de regreso al perfil de la tienda
+    await borrador.descartar();
     router.replace(`/store/profile/${idTienda}`);
   } catch (error) {
     console.error('Error registrando artículo:', error);
@@ -1526,11 +1580,14 @@ function validarPaso2() {
   margin-top: 0.3rem;
   font-size: 1.05rem;
 }
+.paso-y-vista { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 0.5rem; }
+.btn-vista-top { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1.5px solid rgba(255, 255, 255, 0.75); border-radius: 999px; background: rgba(255, 255, 255, 0.16); color: #fff; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.btn-vista-top:disabled { opacity: 0.5; cursor: default; }
 .step-indicator {
   display: flex;
   justify-content: center;
   gap: 0.5rem;
-  margin-top: 0.5rem;
+  margin-top: 0;
 }
 .step-indicator span {
   width: 28px;
