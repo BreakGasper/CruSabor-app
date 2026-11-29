@@ -12,6 +12,7 @@ const CLAVE_POSPUESTO = 'instalar-app-pospuesto';
 const CLAVE_INSTALADA = 'instalar-app-instalada';
 const DIAS_POSPUESTO = 14;
 
+export type NavegadorIOS = 'safari' | 'chrome' | 'otro';
 export type PlataformaInstalacion = 'ios' | 'ios-navegador-interno' | 'android' | 'otra';
 
 const evento = ref<any>(null); // el aviso del navegador, listo para abrirse
@@ -52,6 +53,13 @@ export function plataforma(ua: string = typeof navigator !== 'undefined' ? navig
   }
   if (/Android/i.test(ua)) return 'android';
   return 'otra';
+}
+
+/** En iPhone, qué navegador es: define dónde está el botón Compartir (Safari: abajo; Chrome: arriba a la derecha) */
+export function navegadorIOS(ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): NavegadorIOS {
+  if (/CriOS/.test(ua)) return 'chrome';
+  if (/FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua)) return 'otro';
+  return /Safari/.test(ua) ? 'safari' : 'otro';
 }
 
 const esMovil = () => plataforma() !== 'otra';
@@ -118,6 +126,7 @@ export function useInstalarApp() {
     instrucciones,
     instalada,
     plataforma: computed(() => plataforma()),
+    navegador: computed(() => navegadorIOS()),
     instalar,
     posponer,
     cerrarInstrucciones: () => (instrucciones.value = false),
