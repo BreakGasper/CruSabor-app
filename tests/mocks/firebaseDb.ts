@@ -61,10 +61,15 @@ function notify(changedPathRaw: string) {
 interface RefLike {
   __path: string;
   __filter?: { child: string; value: any };
+  __limitLast?: number;
 }
 
-function snapshot(path: string, filter?: RefLike['__filter']) {
+function snapshot(path: string, filter?: RefLike['__filter'], limitLast?: number) {
   let val = getAt(path);
+  if (limitLast && val && typeof val === 'object') {
+    // por clave (las claves de push son cronológicas): se quedan las últimas `limitLast`
+    val = Object.fromEntries(Object.entries(val).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-limitLast));
+  }
   if (filter && val && typeof val === 'object') {
     val = Object.fromEntries(
       Object.entries(val).filter(([, v]: any) => v?.[filter.child] === filter.value),
@@ -80,7 +85,7 @@ export const ref = vi.fn((_db: any, path = ''): RefLike => ({ __path: path }));
 export const child = vi.fn((r: RefLike, path: string): RefLike => ({
   __path: [r.__path, path].filter(Boolean).join('/'),
 }));
-export const get = vi.fn(async (r: RefLike) => snapshot(r.__path, r.__filter));
+export const get = vi.fn(async (r: RefLike) => snapshot(r.__path, r.__filter, r.__limitLast));
 export const set = vi.fn(async (r: RefLike, value: any) => setAt(r.__path, value));
 export const update = vi.fn(async (r: RefLike, partial: Record<string, any>) => {
   for (const [k, v] of Object.entries(partial)) setAt(`${r.__path}/${k}`, v);
@@ -94,10 +99,12 @@ export const push = vi.fn((r: RefLike, value?: any): RefLike & { key: string } =
 });
 export const orderByChild = vi.fn((childKey: string) => ({ __orderBy: childKey }));
 export const equalTo = vi.fn((value: any) => ({ __equalTo: value }));
+export const limitToLast = vi.fn((n: number) => ({ __limitLast: n }));
 export const query = vi.fn((r: RefLike, ...constraints: any[]): RefLike => {
   const ob = constraints.find((c) => c?.__orderBy);
   const eq = constraints.find((c) => '__equalTo' in (c || {}));
-  return { __path: r.__path, __filter: ob && eq ? { child: ob.__orderBy, value: eq.__equalTo } : undefined };
+  const lim = constraints.find((c) => c?.__limitLast);
+  return { __path: r.__path, __filter: ob && eq ? { child: ob.__orderBy, value: eq.__equalTo } : undefined, __limitLast: lim?.__limitLast };
 });
 export const onValue = vi.fn((r: RefLike, cb: (snap: any) => void, _opts?: any) => {
   const wrapped = () => cb(snapshot(r.__path, r.__filter));

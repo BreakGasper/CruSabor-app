@@ -12,11 +12,13 @@ const CLAVE_POSPUESTO = 'instalar-app-pospuesto';
 const CLAVE_INSTALADA = 'instalar-app-instalada';
 const DIAS_POSPUESTO = 14;
 
+export type NavegadorIOS = 'safari' | 'chrome' | 'otro';
 export type PlataformaInstalacion = 'ios' | 'ios-navegador-interno' | 'android' | 'otra';
 
 const evento = ref<any>(null); // el aviso del navegador, listo para abrirse
 const instalada = ref(false);
 const instrucciones = ref(false); // ¿se están mostrando los pasos manuales?
+const pasosDe = ref<'ios' | 'android' | null>(null); // pasos pedidos a propósito desde el menú (si no, los del aparato)
 const pospuestoHasta = ref(0);
 let escuchando = false;
 
@@ -52,6 +54,13 @@ export function plataforma(ua: string = typeof navigator !== 'undefined' ? navig
   }
   if (/Android/i.test(ua)) return 'android';
   return 'otra';
+}
+
+/** En iPhone, qué navegador es: define dónde está el botón Compartir (Safari: abajo; Chrome: arriba a la derecha) */
+export function navegadorIOS(ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): NavegadorIOS {
+  if (/CriOS/.test(ua)) return 'chrome';
+  if (/FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua)) return 'otro';
+  return /Safari/.test(ua) ? 'safari' : 'otro';
 }
 
 const esMovil = () => plataforma() !== 'otra';
@@ -103,8 +112,19 @@ export function useInstalarApp() {
         evento.value = null; // si falla, se cae a los pasos manuales
       }
     }
+    pasosDe.value = null; // los del propio aparato
     instrucciones.value = true;
     return 'instrucciones';
+  }
+
+  /** Desde el menú: «Instalar en iPhone» muestra siempre los pasos; «Instalar en Android» abre el instalador si el navegador lo permite */
+  async function instalarEn(destino: 'ios' | 'android'): Promise<void> {
+    if (destino === 'android' && evento.value?.prompt) {
+      await instalar();
+      return;
+    }
+    pasosDe.value = destino;
+    instrucciones.value = true;
   }
 
   function posponer(dias = DIAS_POSPUESTO) {
@@ -118,9 +138,17 @@ export function useInstalarApp() {
     instrucciones,
     instalada,
     plataforma: computed(() => plataforma()),
+    navegador: computed(() => navegadorIOS()),
     instalar,
     posponer,
-    cerrarInstrucciones: () => (instrucciones.value = false),
+    cerrarInstrucciones: () => {
+      instrucciones.value = false;
+      pasosDe.value = null;
+    },
+    pasosDe,
+    instalarEn,
+    /** ¿Ya la tiene instalada o la abrió como app? (entonces el menú no ofrece instalar) */
+    yaInstalada: computed(() => instalada.value || esModoApp()),
   };
 }
 
@@ -129,6 +157,7 @@ export function __reiniciarInstalarApp() {
   evento.value = null;
   instalada.value = false;
   instrucciones.value = false;
+  pasosDe.value = null;
   pospuestoHasta.value = 0;
   escuchando = false;
 }

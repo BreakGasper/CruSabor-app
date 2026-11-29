@@ -3,7 +3,8 @@
     <div class="img-container">
       <img
         loading="lazy"
-        :src="FIREBASE_STORAGE_BASE_URL+imagenUrl(producto.url) || defaultImg"
+        decoding="async"
+        :src="imagenOptimizada(FIREBASE_STORAGE_BASE_URL + imagenUrl(producto.url), 500) || defaultImg"
         :alt="producto.nombre"
         @error="onImgError"
       />
@@ -88,6 +89,7 @@
 import { useRouter } from "vue-router";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { FIREBASE_STORAGE_BASE_URL, imagenUrl } from "@/constants/firebase_util";
+import { imagenOptimizada } from "@/utils/imagenOptimizada";
 import defaultImg from "@/assets/icons/default_articulo.png";
 import { useCarritoRapido } from "@/db/composables/useCarritoRapido";
 import { useHorizontalCarousel } from "@/modules/home/scripts/useHorizontalCarousel";

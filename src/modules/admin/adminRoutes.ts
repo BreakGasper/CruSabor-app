@@ -1,80 +1,69 @@
 // modules/admin/adminRoutes.ts
 import type { RouteLocationNormalized, RouteRecordRaw } from 'vue-router';
 import { isAdminLoggedIn } from '@/utils/sessionAdmin';
-import AdminLogin from './views/AdminLogin.vue';
-import AdminDashboard from './views/AdminDashboard.vue';
-import AdminTiendas from './views/AdminTiendas.vue';
-import AdminTiendaDetalle from './views/AdminTiendaDetalle.vue';
-import AdminConfiguracion from './views/AdminConfiguracion.vue';
-import AdminApariencia from './views/AdminApariencia.vue';
-import AdminCategorias from './views/AdminCategorias.vue';
-import AdminCuentas from './views/AdminCuentas.vue';
-import AdminBanners from './views/AdminBanners.vue';
-import AdminMunicipios from './views/AdminMunicipios.vue';
-import AdminSorteos from './views/AdminSorteos.vue';
 
 export const RUTA_ADMIN_LOGIN = '/admin/login';
 export const RUTA_ADMIN_HOME = '/admin';
 
 const adminRoutes: RouteRecordRaw[] = [
-  { path: RUTA_ADMIN_LOGIN, component: AdminLogin, name: 'adminLogin' },
+  { path: RUTA_ADMIN_LOGIN, component: () => import('./views/AdminLogin.vue'), name: 'adminLogin' },
   {
     path: RUTA_ADMIN_HOME,
-    component: AdminDashboard,
+    component: () => import('./views/AdminDashboard.vue'),
     name: 'adminDashboard',
     meta: { requiereAdmin: true },
   },
   {
     path: '/admin/tiendas',
-    component: AdminTiendas,
+    component: () => import('./views/AdminTiendas.vue'),
     name: 'adminTiendas',
     meta: { requiereAdmin: true },
   },
   {
     path: '/admin/tiendas/:id',
-    component: AdminTiendaDetalle,
+    component: () => import('./views/AdminTiendaDetalle.vue'),
     name: 'adminTiendaDetalle',
     meta: { requiereAdmin: true },
   },
   {
     path: '/admin/configuracion',
-    component: AdminConfiguracion,
+    component: () => import('./views/AdminConfiguracion.vue'),
     name: 'adminConfiguracion',
     meta: { requiereAdmin: true },
   },
   {
     path: '/admin/apariencia',
-    component: AdminApariencia,
+    component: () => import('./views/AdminApariencia.vue'),
     name: 'adminApariencia',
     meta: { requiereAdmin: true },
   },
   {
     path: '/admin/categorias',
-    component: AdminCategorias,
+    component: () => import('./views/AdminCategorias.vue'),
     name: 'adminCategorias',
     meta: { requiereAdmin: true },
   },
   {
     path: '/admin/cuentas',
-    component: AdminCuentas,
+    component: () => import('./views/AdminCuentas.vue'),
     name: 'adminCuentas',
     meta: { requiereAdmin: true },
   },
   {
     path: '/admin/banners',
-    component: AdminBanners,
+    component: () => import('./views/AdminBanners.vue'),
     name: 'adminBanners',
     meta: { requiereAdmin: true },
   },
   {
     path: '/admin/sorteos',
-    component: AdminSorteos,
+    component: () => import('./views/AdminSorteos.vue'),
     name: 'adminSorteos',
     meta: { requiereAdmin: true },
   },
   {
     path: '/admin/municipios',
-    component: AdminMunicipios,
+    component: () => import('./views/AdminMunicipios.vue'),
     name: 'adminMunicipios',
     meta: { requiereAdmin: true },
   },

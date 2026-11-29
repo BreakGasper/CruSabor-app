@@ -102,10 +102,16 @@
             Servicios
           </a>
         </li>
-        <li v-if="puedeOfrecerApp">
-          <a href="#" data-testid="menu-instalar" @click.prevent="instalarDesdeMenu">
+        <li v-if="!yaInstalada">
+          <a href="#" data-testid="menu-instalar-ios" @click.prevent="instalarDesdeMenu('ios')">
             <Smartphone class="icon" />
-            Instalar app
+            Instalar en iPhone
+          </a>
+        </li>
+        <li v-if="!yaInstalada">
+          <a href="#" data-testid="menu-instalar-android" @click.prevent="instalarDesdeMenu('android')">
+            <Smartphone class="icon" />
+            Instalar en Android
           </a>
         </li>
       </ul>
@@ -170,12 +176,20 @@
       <h2 class="title">Productos</h2>
       <div class="grid">
         <ProductCard
-          v-for="p in categoriasFiltradas"
+          v-for="p in productosVisibles"
           :key="p.articuloId"
           :producto="p"
           @verDetalle="verDetalle"
         />
+        <!-- Mientras llegan los primeros productos: tarjetas de relleno en lugar de una pantalla vacía -->
+        <div v-for="n in cargandoProductos ? 6 : 0" :key="'sk' + n" class="esqueleto-producto" data-testid="esqueleto-producto" aria-hidden="true">
+          <span class="esq-foto"></span>
+          <span class="esq-linea"></span>
+          <span class="esq-linea corta"></span>
+        </div>
       </div>
+      <!-- Al acercarse al final se pintan más productos (de poco a poco) -->
+      <div v-if="hayMasProductos" ref="centinela" class="centinela" data-testid="centinela" aria-hidden="true"></div>
     </section>
 
     <!-- Detalle de producto -->
@@ -195,21 +209,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, onBeforeUnmount } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted, onBeforeUnmount, defineAsyncComponent } from "vue";
 import { useRouter } from "vue-router";
 import HorizontalCarousel from "../components/HorizontalCarousel.vue";
 import BannersCarousel from "../components/BannersCarousel.vue";
 import SelectorModo from "@/modules/servicios/components/SelectorModo.vue";
-import InstalarApp from "@/components/InstalarApp.vue";
+const InstalarApp = defineAsyncComponent(() => import("@/components/InstalarApp.vue"));
 import { useInstalarApp } from "@/composables/useInstalarApp";
-import ServiciosRecientes from "@/modules/servicios/components/ServiciosRecientes.vue";
+const ServiciosRecientes = defineAsyncComponent(() => import("@/modules/servicios/components/ServiciosRecientes.vue"));
 import MarcaCrustore from "@/components/MarcaCrustore.vue";
 import LogoCrustore from "@/components/LogoCrustore.vue";
 import CategoriasScroll from "../components/CategoriasScroll.vue";
-import TiendasDestacadas from "../components/TiendasDestacadas.vue";
-import Destacados from "../components/Destacados.vue";
+const TiendasDestacadas = defineAsyncComponent(() => import("../components/TiendasDestacadas.vue"));
+const Destacados = defineAsyncComponent(() => import("../components/Destacados.vue"));
 import ProductCard from "../components/ProductCard.vue";
-import ProductDetail from "../components/ProductDetail.vue";
+const ProductDetail = defineAsyncComponent(() => import("../components/ProductDetail.vue"));
 
 import { useArticulos, fechaArticulo } from "@/composables/useArticulos";
 import {
@@ -220,7 +234,8 @@ import {
   sessionUsuarioValidation,
 } from "@/utils/sessionUser";
 
-const { articulos } = useArticulos();
+// Portada rápida: primero llegan los últimos 40 productos y el catálogo completo se carga detrás (ver useArticulos)
+const { articulos, loading: cargandoArticulos } = useArticulos({ rapido: 40 });
 const productoSeleccionado = ref<any | null>(null);
 const busqueda = ref("");
 const router = useRouter();
@@ -229,10 +244,10 @@ const showScrollTop = ref(false);
 const showConfirmLogout = ref(false);
 
 // Instalar la app como icono en el teléfono (aviso flotante y entrada del menú)
-const { puedeOfrecer: puedeOfrecerApp, instalar: instalarApp } = useInstalarApp();
-function instalarDesdeMenu() {
+const { yaInstalada, instalarEn } = useInstalarApp();
+function instalarDesdeMenu(destino: 'ios' | 'android') {
   menuAbierto.value = false;
-  void instalarApp();
+  void instalarEn(destino);
 }
 // Importar iconos Lucide
 import {
@@ -297,6 +312,32 @@ function validarLoginSession() {
   }
 }
 // Filtra los productos por nombre según lo escrito
+
+/* Los productos se pintan por tandas: sin esto, con cientos de publicaciones la portada pintaría todas de golpe */
+const TANDA = 12;
+const mostrar = ref(TANDA);
+const centinela = ref<HTMLElement | null>(null);
+const cargandoProductos = computed(() => cargandoArticulos.value && !articulos.value.length);
+const productosVisibles = computed(() => categoriasFiltradas.value.slice(0, mostrar.value));
+const hayMasProductos = computed(() => categoriasFiltradas.value.length > mostrar.value);
+watch(busqueda, () => (mostrar.value = TANDA)); // otra búsqueda empieza de nuevo
+let observador: IntersectionObserver | null = null;
+watch(centinela, (el) => {
+  observador?.disconnect();
+  observador = null;
+  if (!el || typeof IntersectionObserver === "undefined") {
+    if (el) mostrar.value = Infinity; // sin soporte: se pintan todos
+    return;
+  }
+  observador = new IntersectionObserver(
+    (entradas) => {
+      if (entradas.some((e) => e.isIntersecting)) mostrar.value += TANDA;
+    },
+    { rootMargin: "600px 0px" }, // antes de llegar al final, para que no se note la espera
+  );
+  observador.observe(el);
+});
+onBeforeUnmount(() => observador?.disconnect());
 
 const categoriasFiltradas = computed(() => {
   if (!busqueda.value) return articulos.value; // Si está vacío, devuelve todos
@@ -456,6 +497,14 @@ onBeforeUnmount(() => {
   padding: 1rem 0;
 }
 
+.esqueleto-producto { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+.esq-foto, .esq-linea { display: block; border-radius: 10px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 37%, var(--surface-2) 63%); background-size: 400% 100%; animation: esqueleto 1.4s ease infinite; }
+.esq-foto { aspect-ratio: 1 / 1; }
+.esq-linea { height: 14px; }
+.esq-linea.corta { width: 60%; }
+@keyframes esqueleto { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) { .esq-foto, .esq-linea { animation: none; } }
+.centinela { height: 1px; }
 .carrusel-div {
   margin: 1rem 0;
 }

@@ -34,10 +34,14 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000, // aumenta el límite de advertencia a 1000 kB
     rollupOptions: {
       output: {
+        // Antes TODO node_modules iba a un solo vendor.js (1.5 MB) que la portada descargaba completo, incluido lo que solo
+        // usan pantallas sueltas (editor, reconocimiento de imágenes…). Ahora solo se separan las librerías base, que
+        // casi nunca cambian (se quedan en caché del teléfono); el resto viaja con la pantalla que lo usa.
         manualChunks(id) {
-          if (id.includes("node_modules")) {
-            return "vendor"; // todos los módulos externos van a vendor.js
-          }
+          if (!id.includes("node_modules")) return undefined;
+          if (/node_modules\/(@firebase|firebase)\//.test(id)) return "firebase";
+          if (/node_modules\/(vue|@vue|vue-router|pinia)\//.test(id)) return "vue";
+          return undefined;
         },
       },
     },
