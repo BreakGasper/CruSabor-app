@@ -6,12 +6,14 @@ import aboutRoutes from "../modules/about";
 import studioRoutes from '@/modules/studio/studioRoutes'
 import serviciosRoutes from '@/modules/servicios/serviciosRoutes'
 import { guardSesion } from './guardSesion'
+import { comportamientoDeScroll } from './scroll'
 
 const routes = [...homeRoutes, ...aboutRoutes, ...storeRoutes, ...studioRoutes, ...serviciosRoutes, ...adminRoutes];
 
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior: comportamientoDeScroll, // cada pantalla nueva se abre desde arriba
 });
 
 // El panel de administración exige sesión de administrador
