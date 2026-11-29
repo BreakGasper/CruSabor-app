@@ -178,7 +178,7 @@ describe('StoreEditModal', () => {
     const w = montarModal({ municipio: 'San Martín de Hidalgo', colonia: 'Ipazoltic', cp: '46770' });
     await flushPromises();
 
-    const colonia = w.findAll('.se-section')[2].findAll('input')[3];
+    const colonia = w.findAll('.se-section')[2].findAll('input')[2];
     await colonia.trigger('focus');
     const opcion = w.findAll('.se-autocomplete li').find((li: any) => li.text() === 'Lagunillas');
     await opcion!.trigger('mousedown');
@@ -194,7 +194,7 @@ describe('StoreEditModal', () => {
     await flushPromises();
     const vm = w.vm as any;
 
-    await w.findAll('.se-section')[2].findAll('input')[3].setValue('trapiche de abra');
+    await w.findAll('.se-section')[2].findAll('input')[2].setValue('trapiche de abra');
     await flushPromises();
     expect(vm.form.cp).toBe('46776');
 
@@ -202,7 +202,7 @@ describe('StoreEditModal', () => {
     const otra = montarModal();
     await flushPromises();
     const vmOtra = otra.vm as any;
-    await otra.findAll('.se-section')[2].findAll('input')[3].setValue('Ameca Centro');
+    await otra.findAll('.se-section')[2].findAll('input')[2].setValue('Ameca Centro');
     await flushPromises();
     expect(vmOtra.form.cp).toBe('46600');
   });
@@ -212,11 +212,34 @@ describe('StoreEditModal', () => {
     await flushPromises();
     const vm = w.vm as any;
 
-    await w.findAll('.se-section')[2].findAll('input')[3].setValue('Fraccionamiento nuevo sin padrón');
+    await w.findAll('.se-section')[2].findAll('input')[2].setValue('Fraccionamiento nuevo sin padrón');
     await flushPromises();
 
     expect(vm.form.colonia).toBe('Fraccionamiento nuevo sin padrón');
     expect(vm.form.cp).toBe('46798');
+  });
+
+  it('el municipio se elige de la lista (no se escribe): al cambiarlo se cargan sus colonias y se limpia la anterior', async () => {
+    __reset({ tiendas: { [T]: tienda() }, articulos: {}, pedidos: {}, municipios: { m1: { id: 'm1', municipio: 'Ameca', estado: 'Jalisco', alcance: true }, m2: { id: 'm2', municipio: 'San Martín de Hidalgo', estado: 'Jalisco', alcance: true } } });
+    const w = montarModal({ municipio: 'Ameca', colonia: 'Centro' });
+    await flushPromises();
+    const select = w.find('[data-testid="editar-municipio"]');
+    expect(select.element.tagName).toBe('SELECT');
+    expect(w.findAll('[data-testid="editar-municipio"] option').map((o: any) => o.text())).toContain('San Martín de Hidalgo');
+    await select.setValue('San Martín de Hidalgo');
+    await flushPromises();
+    const vm = w.vm as any;
+    expect(vm.form.municipio).toBe('San Martín de Hidalgo');
+    expect(vm.form.colonia).toBe('');
+  });
+
+  it('un municipio guardado que ya no está en la lista se conserva hasta que elija otro', async () => {
+    __reset({ tiendas: { [T]: tienda() }, articulos: {}, pedidos: {}, municipios: { m1: { id: 'm1', municipio: 'Ameca', estado: 'Jalisco', alcance: true } } });
+    const w = montarModal({ municipio: 'Municipio fuera de lista' });
+    await flushPromises();
+    const opciones = w.findAll('[data-testid="editar-municipio"] option').map((o: any) => o.text());
+    expect(opciones).toContain('Municipio fuera de lista');
+    expect((w.find('[data-testid="editar-municipio"]').element as HTMLSelectElement).value).toBe('Municipio fuera de lista');
   });
 
   it('desactivar envío a domicilio limpia las zonas de entrega', async () => {

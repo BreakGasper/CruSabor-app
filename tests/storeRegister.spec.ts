@@ -423,3 +423,24 @@ describe('StoreRegister: salir con la flecha de regresar', () => {
     expect(router.back).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('StoreRegister · el municipio se elige de una lista', () => {
+  it('es un menú desplegable con los municipios con alcance; al elegir uno se llena el estado', async () => {
+    const wrapper = mount(StoreRegister, { global: { stubs: { TopBarFija: true } } });
+    await flush();
+    const vm = wrapper.vm as any;
+    vm.step = 2;
+    await flush();
+    const select = wrapper.find('[data-testid="municipio-select"]');
+    expect(select.exists()).toBe(true);
+    expect(select.element.tagName).toBe('SELECT');
+    expect(wrapper.find('input#municipio').exists()).toBe(false); // ya no se escribe
+    const opciones = wrapper.findAll('[data-testid="municipio-select"] option').map((o: any) => o.text());
+    expect(opciones).toContain('San Martín de Hidalgo');
+    await select.setValue('San Martín de Hidalgo');
+    await flush();
+    expect(vm.form.municipio).toBe('San Martín de Hidalgo');
+    expect(vm.form.estado).toBe('Jalisco');
+    wrapper.unmount();
+  });
+});

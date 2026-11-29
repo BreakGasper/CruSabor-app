@@ -173,24 +173,15 @@
             </label>
           </div>
           <div class="se-grid-2 calle">
-            <!-- MUNICIPIO con autocompletado (mismo criterio que el registro) -->
-            <label class="se-campo" style="position: relative">
+            <!-- MUNICIPIO: se elige de la lista (no se escribe) -->
+            <label class="se-campo">
               <span>Municipio *</span>
-              <input
-                v-model="form.municipio"
-                type="text"
-                autocomplete="off"
-                placeholder="Selecciona municipio"
-                :class="{ err: errores.municipio }"
-                @focus="mostrarMunicipios = true"
-                @blur="mostrarMunicipios = false"
-                @input="onMunicipioInput"
-              />
-              <ul v-if="mostrarMunicipios && municipiosFiltrados.length" class="se-autocomplete">
-                <li v-for="m in municipiosFiltrados" :key="m.id" @mousedown.prevent="seleccionarMunicipio(m)">
-                  {{ m.municipio }}
-                </li>
-              </ul>
+              <select :value="form.municipio" data-testid="editar-municipio" :class="{ err: errores.municipio }" @change="alElegirMunicipio(($event.target as HTMLSelectElement).value)">
+                <option value="" disabled>Selecciona municipio</option>
+                <!-- Una tienda que ya estaba en un municipio fuera de la lista lo conserva hasta que elija otro -->
+                <option v-if="form.municipio && !municipios.some((m) => m.municipio === form.municipio)" :value="form.municipio">{{ form.municipio }}</option>
+                <option v-for="m in municipios" :key="m.id" :value="m.municipio">{{ m.municipio }}</option>
+              </select>
             </label>
             <!-- COLONIA: lista si el municipio tiene colonias, o texto libre -->
             <label class="se-campo" style="position: relative">
@@ -386,6 +377,10 @@ function onMunicipioInput() {
   mostrarMunicipios.value = true;
   const val = form.municipio.toLowerCase();
   municipiosFiltrados.value = municipios.value.filter((m) => m.municipio.toLowerCase().includes(val));
+}
+async function alElegirMunicipio(nombre: string) {
+  const m = municipios.value.find((x) => x.municipio === nombre);
+  if (m) await seleccionarMunicipio(m);
 }
 async function seleccionarMunicipio(m: MunicipioData) {
   form.municipio = m.municipio;
