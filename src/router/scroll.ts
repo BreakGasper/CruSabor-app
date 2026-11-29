@@ -1,8 +1,5 @@
 import type { RouteLocationNormalized, RouterScrollBehavior } from 'vue-router';
-<<<<<<< HEAD
 import { elementoDeScroll, irAScroll, posicionDeScroll } from '@/utils/scrollPantalla';
-=======
->>>>>>> origin/main
 
 /**
  * Posición de la pantalla al cambiar de ruta.
@@ -11,7 +8,6 @@ import { elementoDeScroll, irAScroll, posicionDeScroll } from '@/utils/scrollPan
  * y la tienda se veía a la mitad. Reglas:
  *  - «Atrás» / «Adelante»: se regresa al punto donde se estaba (la lista sigue donde se dejó).
  *  - Un enlace con # (ancla): baja hasta ese elemento.
-<<<<<<< HEAD
  *  - Misma pantalla y solo cambió la consulta (?filtro=…): no se mueve nada.
  *  - Cualquier otra pantalla: se abre desde arriba.
  *
@@ -50,18 +46,4 @@ export const comportamientoDeScroll: RouterScrollBehavior = (to, from, savedPosi
     colocar(0); // pantalla nueva: desde arriba
   }
   return false; // el movimiento ya se hizo aquí
-=======
- *  - Misma pantalla y solo cambió un parámetro de consulta (?filtro=…): no se mueve nada.
- *  - Cualquier otra pantalla: se abre desde arriba.
- */
-export const comportamientoDeScroll: RouterScrollBehavior = (
-  to: RouteLocationNormalized,
-  from: RouteLocationNormalized,
-  savedPosition,
-) => {
-  if (savedPosition) return savedPosition;
-  if (to.hash) return { el: to.hash, behavior: 'smooth' };
-  if (to.path === from.path) return false;
-  return { top: 0, left: 0 };
->>>>>>> origin/main
 };
