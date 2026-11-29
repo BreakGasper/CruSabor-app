@@ -992,3 +992,74 @@ describe('Fotos: recorte básico al elegirlas', () => {
     expect(subirImagen).not.toHaveBeenCalled();
   });
 });
+
+describe('Borradores: lo capturado sobrevive a salir un momento de la app', () => {
+  const irseDeLaApp = async () => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await listo();
+    await new Promise((r) => setTimeout(r, 30));
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  };
+
+  it('Pedir cotización: la descripción escrita vuelve tras recargar', async () => {
+    sesionCliente();
+    const w1 = montar(SolicitarCotizacion);
+    await listo();
+    await w1.find('[data-testid="descripcion"]').setValue('Quiero un degradado con barba perfilada');
+    await w1.find('[data-testid="fecha"]').setValue('2099-01-15');
+    await irseDeLaApp();
+    w1.unmount();
+
+    const w2 = montar(SolicitarCotizacion);
+    await listo();
+    expect((w2.find('[data-testid="descripcion"]').element as HTMLTextAreaElement).value).toBe('Quiero un degradado con barba perfilada');
+    expect((w2.find('[data-testid="fecha"]').element as HTMLInputElement).value).toBe('2099-01-15');
+  });
+
+  it('Pedir cotización: al enviarla, el borrador se borra', async () => {
+    sesionCliente();
+    const w = montar(SolicitarCotizacion);
+    await listo();
+    await w.find('[data-testid="descripcion"]').setValue('Quiero un degradado con barba perfilada');
+    await irseDeLaApp();
+    expect(localStorage.getItem(`borrador:cotizacion:${T}:s1`)).not.toBeNull();
+    await w.find('form').trigger('submit');
+    await listo();
+    expect(localStorage.getItem(`borrador:cotizacion:${T}:s1`)).toBeNull();
+  });
+
+  it('Nuevo servicio: el diálogo se reabre con lo capturado', async () => {
+    duenio();
+    const w1 = montar(MisServicios);
+    await listo();
+    await w1.find('[data-testid="agregar-servicio"]').trigger('click');
+    await w1.find('[data-testid="servicio-nombre"]').setValue('Tinte completo');
+    await w1.find('[data-testid="servicio-descripcion"]').setValue('Con productos de la casa');
+    await irseDeLaApp();
+    w1.unmount();
+
+    const w2 = montar(MisServicios);
+    await listo();
+    expect(w2.find('[data-testid="dialogo-servicio"]').exists()).toBe(true);
+    expect((w2.find('[data-testid="servicio-nombre"]').element as HTMLInputElement).value).toBe('Tinte completo');
+  });
+
+  it('Nuevo servicio: «Cancelar» no deja borrador; editar uno existente tampoco lo guarda', async () => {
+    duenio();
+    const w = montar(MisServicios);
+    await listo();
+    await w.find('[data-testid="agregar-servicio"]').trigger('click');
+    await w.find('[data-testid="servicio-nombre"]').setValue('Algo');
+    await irseDeLaApp();
+    expect(localStorage.getItem(`borrador:servicio-nuevo:${T}`)).not.toBeNull();
+    await w.find('[data-testid="cancelar-servicio"]').trigger('click');
+    await irseDeLaApp();
+    expect(localStorage.getItem(`borrador:servicio-nuevo:${T}`)).toBeNull();
+    // editar uno existente: no se guarda como «servicio nuevo»
+    await w.find('[data-servicio="s1"] [data-testid="editar-servicio"]').trigger('click');
+    await w.find('[data-testid="servicio-nombre"]').setValue('Corte editado');
+    await irseDeLaApp();
+    expect(localStorage.getItem(`borrador:servicio-nuevo:${T}`)).toBeNull();
+  });
+});

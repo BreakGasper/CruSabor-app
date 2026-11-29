@@ -387,7 +387,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, defineAsyncComponent } from "vue";
+import { ref, reactive, onMounted, defineAsyncComponent } from "vue";
+import Swal from "sweetalert2";
+import { useBorrador } from "@/composables/useBorrador";
 import { saveUser, findUserByPhone, type Usuario } from "@/composables/useAuth";
 import { useRouter } from "vue-router";
 import GFemale from "@/assets/icons/g-female.png";
@@ -441,6 +443,35 @@ const errors = reactive({
   estado: "",
   telefono: "",
   password: "",
+});
+
+// Borrador: lo capturado sobrevive a salir un momento de la app. La contraseña NUNCA se guarda.
+const borrador = useBorrador<any>({
+  clave: "registro-cliente",
+  leer: () => ({
+    step: step.value, nombre: nombre.value, email: email.value, telefono: telefono.value, fechaNacimiento: fechaNacimiento.value,
+    genero: genero.value, calle: calle.value, numero: numero.value, lugar: lugar.value, municipio: municipio.value,
+    codigoPostal: codigoPostal.value, estado: estado.value, aceptaTerminos: aceptaTerminos.value,
+  }),
+  archivos: () => ({ foto: foto.value }),
+  hayCambios: () => [nombre, email, telefono, fechaNacimiento, genero, calle, numero, lugar, municipio, codigoPostal].some((r) => r.value.trim() !== "") || !!foto.value,
+  restaurar: (d, archivos) => {
+    nombre.value = d.nombre ?? ""; email.value = d.email ?? ""; telefono.value = d.telefono ?? "";
+    fechaNacimiento.value = d.fechaNacimiento ?? ""; genero.value = d.genero ?? "";
+    calle.value = d.calle ?? ""; numero.value = d.numero ?? ""; lugar.value = d.lugar ?? "";
+    municipio.value = d.municipio ?? ""; codigoPostal.value = d.codigoPostal ?? ""; estado.value = d.estado ?? "";
+    aceptaTerminos.value = !!d.aceptaTerminos;
+    step.value = Math.min(stepTitles.length, Math.max(1, Number(d.step) || 1));
+    if (archivos.foto) {
+      foto.value = archivos.foto;
+      fotoPreview.value = URL.createObjectURL(archivos.foto);
+    }
+  },
+});
+onMounted(async () => {
+  if (await borrador.recuperar()) {
+    Swal.fire({ toast: true, position: "bottom", timer: 3500, showConfirmButton: false, icon: "info", title: "Recuperamos lo que llevabas capturado" });
+  }
 });
 
 // Género
@@ -724,6 +755,7 @@ async function handleRegister() {
   };
 
   await saveUser(nuevoUsuario);
+  await borrador.descartar();
   router.replace("/login"); //login usuario normal
 }
 </script>

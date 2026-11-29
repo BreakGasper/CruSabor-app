@@ -80,6 +80,7 @@ import { useRoute, useRouter } from 'vue-router';
 import Swal from 'sweetalert2';
 import PageHeader from '@/components/PageHeader.vue';
 import { uploadImage } from '@/composables/useCloudinary';
+import { useBorrador } from '@/composables/useBorrador';
 import { recortarFotos } from '@/utils/recortarFoto';
 import { useTiendas, type Tienda } from '@/composables/useTiendas';
 import { sessionUser } from '@/utils/sessionUser';
@@ -108,6 +109,20 @@ const enviando = ref(false);
 const subiendo = ref(false);
 const entrada = ref<HTMLInputElement | null>(null);
 
+// Borrador: la descripción y lo demás sobreviven a salir un momento de la app (las imágenes ya subidas son URLs)
+const borrador = useBorrador<any>({
+  clave: `cotizacion:${String(route.params.tiendaId ?? '')}:${String(route.params.servicioId ?? '')}`,
+  leer: () => ({ descripcion: form.descripcion, imagenes: [...form.imagenes], fechaTentativa: form.fechaTentativa, adomicilio: form.adomicilio, direccion: form.direccion }),
+  hayCambios: () => form.descripcion.trim() !== '' || form.imagenes.length > 0 || !!form.fechaTentativa,
+  restaurar: (d) => {
+    form.descripcion = d.descripcion ?? '';
+    form.imagenes = Array.isArray(d.imagenes) ? d.imagenes : [];
+    form.fechaTentativa = d.fechaTentativa ?? '';
+    form.adomicilio = !!d.adomicilio;
+    form.direccion = d.direccion ?? '';
+  },
+});
+
 onMounted(async () => {
   try {
     [servicio.value, tienda.value] = await Promise.all([obtenerServicio(tiendaId.value, servicioId.value), obtenerTienda(tiendaId.value)]);
@@ -116,6 +131,9 @@ onMounted(async () => {
     if (form.adomicilio) precargarDireccion();
   } finally {
     cargando.value = false;
+  }
+  if (await borrador.recuperar()) {
+    Swal.fire({ toast: true, position: 'bottom', timer: 3500, showConfirmButton: false, icon: 'info', title: 'Recuperamos lo que llevabas escrito' });
   }
 });
 
@@ -165,6 +183,7 @@ async function enviar() {
   try {
     await crearCotizacion(tiendaId.value, solicitud);
     await Swal.fire({ icon: 'success', title: '¡Solicitud enviada!', text: `${tienda.value?.nombreTienda ?? 'La tienda'} la revisará y te responderá con un precio. La verás en «Mis cotizaciones».`, confirmButtonColor: 'var(--color-bg-blue-ligth)' });
+    await borrador.descartar();
     router.replace('/mis-cotizaciones');
   } catch (e: any) {
     enviando.value = false; // se puede corregir y reintentar
