@@ -304,28 +304,18 @@
                 alt="Municipio"
                 class="input-icon"
               />
-              <input
+              <!-- Se elige de la lista (no se escribe): solo salen los municipios donde la plataforma tiene alcance -->
+              <select
                 id="municipio"
-                v-model="form.municipio"
-                @focus="mostrarListaMunicipios = true"
-                type="text"
-                autocomplete="off"
-                placeholder="Selecciona municipio"
                 class="form-input"
-              />
-            </div>
-            <ul
-              v-if="mostrarListaMunicipios && municipiosFiltrados.length"
-              class="autocomplete-list"
-            >
-              <li
-                v-for="m in municipiosFiltrados"
-                :key="m.id"
-                @click="seleccionarMunicipio(m)"
+                data-testid="municipio-select"
+                :value="form.municipio"
+                @change="alElegirMunicipio(($event.target as HTMLSelectElement).value)"
               >
-                {{ m.municipio }}
-              </li>
-            </ul>
+                <option value="" disabled>Selecciona municipio</option>
+                <option v-for="m in municipios" :key="m.id" :value="m.municipio">{{ m.municipio }}</option>
+              </select>
+            </div>
             <span v-if="errors.municipio" class="error-msg">{{
               errors.municipio
             }}</span>
@@ -976,6 +966,12 @@ const mostrarListaZonas = ref(false);
 const agregarZonaHabilitada = ref(false);
 
 // Seleccionar municipio y escuchar pueblos en tiempo real
+/** El municipio se elige del menú: se busca su registro completo y se usa el mismo flujo de siempre */
+async function alElegirMunicipio(nombre: string) {
+  const m = municipios.value.find((x) => x.municipio === nombre);
+  if (m) await seleccionarMunicipio(m);
+}
+
 async function seleccionarMunicipio(m: MunicipioData) {
   municipioSeleccionado.value = m;
   form.value.municipio = m.municipio;
