@@ -55,8 +55,8 @@ describe('BarraCarrito', () => {
     const w = await montar();
     const barra = w.find('[data-testid="barra-carrito"]');
     expect(barra.exists()).toBe(true);
-    expect(barra.text()).toContain('3 artículos');
-    expect(barra.text()).toContain('$25.50');
+    expect(barra.get('[data-testid="barra-cantidad"]').text()).toBe('3');
+    expect(barra.get('[data-testid="barra-total"]').text()).toBe('$25.50');
     expect(barra.attributes('aria-label')).toBe('Ver carrito, 3 artículos, subtotal $25.50');
   });
 
@@ -64,8 +64,8 @@ describe('BarraCarrito', () => {
     await db.Carrito.bulkAdd([item('1', 'A', 10, 1), item('2', 'C', 100, 4)]);
     const w = await montar();
     const barra = w.find('[data-testid="barra-carrito"]');
-    expect(barra.text()).toContain('1 artículo ');
-    expect(barra.text()).toContain('$10.00');
+    expect(barra.get('[data-testid="barra-cantidad"]').text()).toBe('1');
+    expect(barra.get('[data-testid="barra-total"]').text()).toBe('$10.00');
   });
 
   it('si solo hay artículos de tiendas cerradas no se muestra', async () => {

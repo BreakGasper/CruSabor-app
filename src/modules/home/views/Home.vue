@@ -707,25 +707,33 @@ onBeforeUnmount(() => {
 .scroll-top-btn {
   position: fixed;
   bottom: 20px;
-  right: 20px;
-  width: 36px; /* ancho fijo */
-  height: 36px; /* igual al ancho para círculo */
+  right: 16px;
+  /* Círculo perfecto: el botón global trae relleno y radio propios que lo ovalaban */
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  flex: none;
+  aspect-ratio: 1 / 1;
   background: var(--surface);
   color: var(--brand-navy-text); /* flecha azul */
   border: 2px solid var(--color-bg-blue-dark);
-  border-radius: 50%; /* círculo perfecto */
+  border-radius: 50%;
   display: flex;
   justify-content: center;
-  align-items: center; /* centra la flecha perfectamente */
+  align-items: center;
+  line-height: 1;
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-  font-size: 16px; /* tamaño de la flecha */
-  z-index: 50;
+  font-size: 18px; /* tamaño de la flecha */
+  z-index: 901; /* por encima de la barra del carrito */
   transition: transform 0.2s ease, opacity 0.3s ease;
 }
 
+/* Con la barra del carrito abajo, la flecha queda justo encima de ella (a su derecha) */
 :global(body.con-barra-carrito) .scroll-top-btn {
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  bottom: calc(76px + env(safe-area-inset-bottom));
 }
 
 .scroll-top-btn:hover {
