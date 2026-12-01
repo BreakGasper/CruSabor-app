@@ -46,18 +46,8 @@
       <div class="seguimiento-card">
         <h3>Seguimiento</h3>
 
-        <div v-if="pedido.estatus !== 'Cancelado'" class="steps">
-          <div
-            v-for="(paso, i) in PASOS"
-            :key="paso"
-            class="step"
-            :class="{ done: i <= pasoActual, current: i === pasoActual }"
-          >
-            <span class="step-dot">{{ i < pasoActual ? '✓' : i + 1 }}</span>
-            <span class="step-label">{{ ESTATUS_LABEL[paso] }}</span>
-          </div>
-        </div>
-        <p v-else class="cancelado-msg">
+        <LineaPasosPedido :pedido="pedido" :ahora="ahora" />
+        <p v-if="pedido.estatus === 'Cancelado'" class="cancelado-msg">
           ✖ Pedido cancelado
           <span v-if="motivoDe()" class="motivo">· {{ motivoDe() }}</span>
         </p>
@@ -121,7 +111,6 @@
         </button>
         <p v-if="puedeCancelar" class="hint aviso-cancelacion">
           ⏱ {{ MENSAJE_LIMITE_CANCELACION }}
-          <span v-if="minutosParaCancelar"> Te quedan {{ minutosParaCancelar }} min.</span>
         </p>
         <p v-else-if="cancelacionVencida" class="hint aviso-cancelacion">
           ⏱ {{ MENSAJE_CANCELACION_VENCIDA }}
@@ -226,7 +215,6 @@ import {
   textoCancelacion,
   tieneArticulosPorPedido,
   clientePuedeCancelar,
-  tiempoRestanteCancelacionCliente,
   MENSAJE_LIMITE_CANCELACION,
   MENSAJE_CANCELACION_VENCIDA,
   ESTATUS_LABEL,
@@ -238,6 +226,7 @@ import { useTiendas } from "@/composables/useTiendas";
 import { FIREBASE_STORAGE_BASE_URL, imagenUrl } from "@/constants/firebase_util";
 import PageHeader from "@/components/PageHeader.vue";
 import AvisoProteccion from "@/components/AvisoProteccion.vue";
+import LineaPasosPedido from "./LineaPasosPedido.vue";
 import { AVISOS_ENTREGA } from "@/legal/avisos";
 import { LEYENDA_BAJO_PEDIDO } from "@/constants/bajoPedido";
 import userDefaultImage from "@/assets/icons/user_back_profile.png";
@@ -248,11 +237,6 @@ const route = useRoute();
 const router = useRouter();
 const pedido = ref<Pedido | null>(null);
 const defaultImage = userDefaultImage;
-
-const PASOS: EstatusPedido[] = ["Preparacion", "Atendiendo", "Enviado", "Entregado"];
-const pasoActual = computed(() =>
-  pedido.value ? Math.max(0, PASOS.indexOf(pedido.value.estatus)) : 0
-);
 
 /** Motivo de cancelación, del pedido completo o de la parte de una tienda, en palabras para el cliente */
 const motivoDe = (tiendaId?: string) =>
@@ -375,14 +359,6 @@ const puedeCancelar = computed(() =>
 
 /** Se acabaron los minutos, pero la tienda todavía no lo atiende: toca llamarle */
 const cancelacionVencida = computed(() => nadieAtendioAun.value && !puedeCancelar.value);
-
-/** Minutos que quedan para poder cancelar (null si la regla no aplica) */
-const minutosParaCancelar = computed(() => {
-  const p = pedido.value;
-  if (!p || !puedeCancelar.value) return null;
-  const ms = tiempoRestanteCancelacionCliente(p, ahora.value);
-  return ms === null ? null : Math.max(1, Math.ceil(ms / 60_000));
-});
 
 const cancelando = ref(false);
 async function cancelar() {
@@ -628,62 +604,6 @@ function onImgError(e: Event) {
   margin: 0 0 0.75rem;
   font-size: 1rem;
   color: var(--brand-navy-text);
-}
-.steps {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  position: relative;
-  margin: 0.5rem 0 1rem;
-}
-.steps::before {
-  content: "";
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  right: 14px;
-  height: 2px;
-  background: #e3e8ef;
-  z-index: 0;
-}
-.step {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  text-align: center;
-}
-.step-dot {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 2px solid #cfd6df;
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-.step.done .step-dot {
-  background: var(--color-bg-blue-ligth);
-  border-color: var(--color-bg-blue-ligth);
-  color: var(--on-primary);
-}
-.step.current .step-dot {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-bg-blue-ligth) 18%, transparent);
-}
-.step-label {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-.step.done .step-label {
-  color: var(--text);
-  font-weight: 600;
 }
 .cancelado-msg {
   color: #c62828;
