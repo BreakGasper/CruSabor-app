@@ -424,6 +424,7 @@
 
     <!-- Menú: botón ☰ y panel lateral (MenuTienda.vue) -->
     <!-- El menú se abre desde esta pestaña del borde izquierdo (tocarla o deslizarla a la derecha) -->
+    <BarraCarrito v-if="!esDuenoTienda" />
     <PestanaMenuLateral :visible="!menuOpen" :insignia="esDuenoTienda ? 0 : totalEnCarrito" @abrir="menuOpen = true" />
     <MenuTienda
       :abierto="menuOpen"
@@ -471,6 +472,7 @@ import type { Producto } from '@/types/Producto';
 import StarRating from '@/components/StarRating.vue';
 import { useCalificaciones } from '@/composables/useCalificaciones';
 import CampanaTienda from '@/modules/store/components/CampanaTienda.vue';
+import BarraCarrito from '@/components/BarraCarrito.vue';
 import BotonSorteoTienda from '@/modules/home/components/BotonSorteoTienda.vue';
 import BotonCompartir from '@/components/BotonCompartir.vue';
 import { urlPerfilTienda, textoCompartirTienda } from '@/composables/useCompartir';
