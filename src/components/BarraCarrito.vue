@@ -8,7 +8,10 @@
       :aria-label="`Ver carrito, ${articulos} ${articulos === 1 ? 'artículo' : 'artículos'}, subtotal ${totalTexto}`"
       @click="irAlCarrito"
     >
-      <span aria-hidden="true">🛒</span> Ver carrito · {{ articulos }} {{ articulos === 1 ? 'artículo' : 'artículos' }} · {{ totalTexto }}
+      <span class="bc-icono" aria-hidden="true">🛒</span>
+      <span class="bc-texto">Ver carrito</span>
+      <span class="bc-cantidad" data-testid="barra-cantidad" aria-hidden="true">{{ articulos }}</span>
+      <span class="bc-total" data-testid="barra-total" aria-hidden="true">{{ totalTexto }}</span>
     </button>
   </transition>
 </template>
@@ -79,23 +82,53 @@ body.con-barra-carrito {
 
 <style scoped>
 .barra-carrito {
+  --bc-azul: #1d4ed8;
+  --bc-verde: #15803d;
   position: fixed;
   bottom: calc(14px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: min(92vw, 420px);
-  min-height: 48px;
-  padding: 0 18px;
+  width: min(78vw, 320px);
+  min-height: 44px;
+  padding: 0 16px;
   box-sizing: border-box;
   z-index: 900;
-  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  /* Minimalista: fondo de la superficie (blanco en claro) y contorno del color del texto (negro en claro) */
+  border: 1.5px solid var(--text);
   border-radius: 999px;
-  background: var(--color-bg-blue-ligth);
-  color: var(--on-primary);
-  font-weight: 700;
-  font-size: 0.95rem;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.9rem;
   cursor: pointer;
-  box-shadow: 0 4px 14px var(--color-shadow);
+  box-shadow: 0 2px 10px var(--color-shadow);
+}
+.bc-cantidad {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 1.5px solid var(--bc-azul);
+  color: var(--bc-azul);
+  font-weight: 700;
+  font-size: 0.8rem;
+  line-height: 19px;
+  text-align: center;
+}
+.bc-total {
+  color: var(--bc-verde);
+  font-weight: 700;
+}
+@media (prefers-color-scheme: dark) {
+  .barra-carrito {
+    --bc-azul: #93c5fd;
+    --bc-verde: #4ade80;
+  }
 }
 .barra-carrito-enter-active,
 .barra-carrito-leave-active {
