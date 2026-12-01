@@ -57,3 +57,33 @@ describe('pestaña lateral del menú', () => {
     expect(w.emitted('abrir')).toHaveLength(1);
   });
 });
+
+import MenuTienda from '@/modules/store/components/MenuTienda.vue';
+describe('ocultar el menú deslizando a la izquierda', () => {
+  const montar = () => mount(MenuTienda, { props: { abierto: true, esDueno: false, nombreTienda: 'X', cuenta: [], actualId: '' } as any, attachTo: document.body });
+  const toque = (el: Element, t: string, x: number, y = 100) => {
+    const ev: any = new Event(t, { bubbles: true });
+    const pt = [{ clientX: x, clientY: y }];
+    ev.touches = t === 'touchstart' ? pt : [];
+    ev.changedTouches = pt;
+    el.dispatchEvent(ev);
+  };
+  it('un deslizamiento largo a la izquierda cierra', () => {
+    const w = montar();
+    const o = document.body.querySelector('.mt-overlay')!;
+    toque(o, 'touchstart', 200);
+    toque(o, 'touchend', 80);
+    expect(w.emitted('cerrar')).toHaveLength(1);
+    w.unmount();
+  });
+  it('a la derecha o casi vertical no cierra', () => {
+    const w = montar();
+    const o = document.body.querySelector('.mt-overlay')!;
+    toque(o, 'touchstart', 100);
+    toque(o, 'touchend', 220);
+    toque(o, 'touchstart', 200, 50);
+    toque(o, 'touchend', 130, 300);
+    expect(w.emitted('cerrar')).toBeUndefined();
+    w.unmount();
+  });
+});
