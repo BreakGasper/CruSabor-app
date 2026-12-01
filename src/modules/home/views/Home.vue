@@ -725,7 +725,7 @@ onBeforeUnmount(() => {
 }
 
 :global(body.con-barra-carrito) .scroll-top-btn {
-  bottom: 84px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
 }
 
 .scroll-top-btn:hover {

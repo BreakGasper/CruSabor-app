@@ -5,10 +5,10 @@
       class="barra-carrito"
       type="button"
       data-testid="barra-carrito"
-      :aria-label="`Ver carrito, ${articulos} ${articulos === 1 ? 'artículo' : 'artículos'}, total ${totalTexto}`"
+      :aria-label="`Ver carrito, ${articulos} ${articulos === 1 ? 'artículo' : 'artículos'}, subtotal ${totalTexto}`"
       @click="irAlCarrito"
     >
-      🛒 Ver carrito · {{ articulos }} {{ articulos === 1 ? 'artículo' : 'artículos' }} · {{ totalTexto }}
+      <span aria-hidden="true">🛒</span> Ver carrito · {{ articulos }} {{ articulos === 1 ? 'artículo' : 'artículos' }} · {{ totalTexto }}
     </button>
   </transition>
 </template>

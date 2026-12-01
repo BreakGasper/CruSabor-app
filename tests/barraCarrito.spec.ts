@@ -57,7 +57,7 @@ describe('BarraCarrito', () => {
     expect(barra.exists()).toBe(true);
     expect(barra.text()).toContain('3 artículos');
     expect(barra.text()).toContain('$25.50');
-    expect(barra.attributes('aria-label')).toBe('Ver carrito, 3 artículos, total $25.50');
+    expect(barra.attributes('aria-label')).toBe('Ver carrito, 3 artículos, subtotal $25.50');
   });
 
   it('los artículos de tiendas cerradas no cuentan', async () => {
