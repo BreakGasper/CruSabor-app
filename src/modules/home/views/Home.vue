@@ -731,9 +731,12 @@ onBeforeUnmount(() => {
   transition: transform 0.2s ease, opacity 0.3s ease;
 }
 
-/* Con la barra del carrito abajo, la flecha queda justo encima de ella (a su derecha) */
-:global(body.con-barra-carrito) .scroll-top-btn {
-  bottom: calc(76px + env(safe-area-inset-bottom));
+/* Con la barra del carrito abajo, la flecha va en su misma fila, pegada a su derecha
+   (la barra mide min(68vw, 280px) y está centrada: ver BarraCarrito.vue) */
+:global(body.con-barra-carrito .scroll-top-btn) {
+  right: auto;
+  left: calc(50% + min(34vw, 140px) + 10px);
+  bottom: calc(16px + env(safe-area-inset-bottom)); /* 14px de la barra + 2px para centrar 40px contra sus 44px */
 }
 
 .scroll-top-btn:hover {

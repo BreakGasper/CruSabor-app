@@ -37,7 +37,7 @@ function abrir() {
 </script>
 
 <style scoped>
-:global(body.con-barra-carrito) .boton-sorteo {
+:global(body.con-barra-carrito .boton-sorteo) {
   bottom: calc(76px + env(safe-area-inset-bottom));
 }
 .boton-sorteo {

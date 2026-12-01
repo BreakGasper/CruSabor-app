@@ -88,7 +88,7 @@ body.con-barra-carrito {
   bottom: calc(14px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: min(78vw, 320px);
+  width: min(68vw, 280px);
   min-height: 44px;
   padding: 0 16px;
   box-sizing: border-box;
