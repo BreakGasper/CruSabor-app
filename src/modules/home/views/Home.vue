@@ -206,6 +206,8 @@
     />
   </div>
 
+  <BarraCarrito v-if="!productoSeleccionado && !menuAbierto" />
+
   <ConfirmModal
     :visible="showConfirmLogout"
     mensaje="¿Estás seguro de cerrar tu sesión?"
@@ -217,6 +219,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, onBeforeUnmount, defineAsyncComponent } from "vue";
 import { useRouter } from "vue-router";
+import BarraCarrito from "@/components/BarraCarrito.vue";
 import HorizontalCarousel from "../components/HorizontalCarousel.vue";
 import BannersCarousel from "../components/BannersCarousel.vue";
 import SelectorModo from "@/modules/servicios/components/SelectorModo.vue";
@@ -719,6 +722,10 @@ onBeforeUnmount(() => {
   font-size: 16px; /* tamaño de la flecha */
   z-index: 50;
   transition: transform 0.2s ease, opacity 0.3s ease;
+}
+
+:global(body.con-barra-carrito) .scroll-top-btn {
+  bottom: calc(84px + env(safe-area-inset-bottom));
 }
 
 .scroll-top-btn:hover {
