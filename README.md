@@ -2,16 +2,17 @@
 
 > Antes se llamó CruSabor / MAVI. Algunos nombres técnicos conservan el nombre anterior a propósito, porque cambiarlos rompería cosas que ya están publicadas: la carpeta y el repositorio de GitHub (`CruSabor-app`) y el servidor de Render (`mavi-api`, con su URL `https://mavi-api.onrender.com`, que es la que usa la app). El nombre visible vive en `src/constants/marca.ts` (`NOMBRE_APP`) y el logo en `src/components/LogoCrustore.vue` + `public/` (favicon e iconos). Dentro de la app el logo se pinta siempre con `LogoCrustore` (SVG que toma los colores de la paleta activa; `fondo="oscuro"` sobre cabeceras y botones oscuros), no con `public/logo.png`: la portada lo usa también como botón de perfil (arriba a la derecha), en lugar del ícono genérico de usuario que había antes.
 
-Marketplace web con tres caras: la **tienda en línea** para clientes, el **panel de tiendas** para negocios que publican productos y atienden pedidos, y el **panel de administración** de la plataforma.
+Marketplace web con tres caras: la **tienda en línea** para clientes, el **panel de tiendas** para negocios que publican productos o servicios (pedidos, citas y cotizaciones) y el **panel de administración** de la plataforma. Incluye sorteos patrocinados por tiendas, una app instalable (PWA) y un agente de WhatsApp.
 
 Construida con **Vue 3 + TypeScript + Vite**, **Firebase Realtime Database** como backend, **Dexie (IndexedDB)** para carrito y favoritos en el navegador, y un pequeño **servidor Express** (correo y pagos con Mercado Pago). Diseño adaptable a móvil, tablet y escritorio, con tema claro y oscuro.
 
-> **Cómo leer este documento.** Las secciones 1 a 3 sirven para arrancar el proyecto. La sección 4 explica dónde vive cada cosa y las convenciones de código. Las secciones 5 a 9 son las **reglas de negocio**, agrupadas por tema (tiendas, artículos, carrito, pedidos, membresías, administración): ahí está el "por qué" de cada comportamiento. La 10 describe las pruebas, la 11 los scripts de mantenimiento, la 12 los pendientes y la 13 la bitácora de decisiones tomadas.
+> **Cómo leer este documento.** Primero, «Perfiles y flujos» explica **qué hace cada perfil** (visitante, cliente, tienda de productos, tienda de servicios, administrador) paso a paso. Las secciones 1 a 3 sirven para arrancar el proyecto. La sección 4 explica dónde vive cada cosa y las convenciones de código. Las secciones 5 a 9 son las **reglas de negocio**, agrupadas por tema (tiendas, artículos, carrito, pedidos, membresías, administración): ahí está el "por qué" de cada comportamiento. La 10 describe las pruebas, la 11 los scripts de mantenimiento, la 12 los pendientes y la 13 la bitácora de decisiones tomadas.
 
 ---
 
 ## Índice
 
+0. [Perfiles y flujos](#perfiles-y-flujos-lectura-rápida) · [Funciones transversales](#funciones-transversales)
 1. [Stack y URLs](#1-stack-y-urls)
 2. [Puesta en marcha](#2-puesta-en-marcha)
 3. [Despliegue](#3-despliegue)
@@ -26,6 +27,158 @@ Construida con **Vue 3 + TypeScript + Vite**, **Firebase Realtime Database** com
 12. [Scripts de mantenimiento](#12-scripts-de-mantenimiento)
 13. [Pendientes conocidos](#13-pendientes-conocidos)
 14. [Bitácora de decisiones](#14-bitácora-de-decisiones)
+
+---
+
+## Perfiles y flujos (lectura rápida)
+
+Crustore tiene **cinco perfiles**. Cada uno entra por un lugar distinto y ve cosas distintas. Las sesiones viven en `localStorage` (`usuario`, `tiendas`, `admin`) y **solo hay una activa a la vez**: entrar con una cierra las otras. Una sesión dura hasta pulsar **«Cerrar sesión»**; si alguien con sesión abierta llega a una pantalla de acceso (por ejemplo al deslizar «Atrás»), se le devuelve a su inicio en lugar de pedirle la contraseña otra vez (`src/router/guardSesion.ts`).
+
+| Perfil | Quién es | Entra por | Pantalla principal | Qué puede hacer |
+| --- | --- | --- | --- | --- |
+| **Visitante** | Cualquiera, sin cuenta | `/` | Portada | Ver catálogo, tiendas, servicios y sorteos; **llenar el carrito** (carrito de invitado). No puede comprar, agendar, cotizar ni participar en sorteos |
+| **Cliente** | Persona que compra o contrata | `/login`, `/register` | Portada y `/perfil` | Comprar, seguir pedidos, favoritos, direcciones, citas, cotizaciones, calificar, participar en sorteos |
+| **Tienda de productos** | Negocio que vende artículos | `/store/login`, `/store/register` | `/store/profile` | Publicar artículos y promociones, atender pedidos, avisos, compartir su tienda, difundir con publicaciones, ver y compartir sus códigos de sorteo |
+| **Tienda de servicios** (o **mixta**) | Negocio que da citas y cotizaciones | Igual que la tienda | `/store/profile` | Publicar servicios, horarios, equipo, citas, cotizaciones y clientes. La mixta tiene además todo lo de productos |
+| **Administrador** | Quien opera la plataforma | `/admin/login` | `/admin` | Aprobar y cobrar membresías, configurar la app, categorías, banners, sorteos, municipios, apariencia, cuentas y soporte |
+
+Además hay dos «agentes» que no son pantallas: el **servidor Express** (correo, pagos de membresía, escenas con IA) y el **agente de WhatsApp** (consultas de clientes y administración de la tienda por chat).
+
+```mermaid
+flowchart LR
+  V[Visitante] -->|inicia sesión / se registra| C[Cliente]
+  V -->|¿Tienes una tienda?| T[Tienda]
+  T -->|paga membresía| M[Mercado Pago o pago manual]
+  M -->|activa| T
+  A[Administrador] -->|aprueba, cobra, configura| T
+  A -->|cambio de perfil, mismo celular| C
+  C -->|compra| P[Pedido]
+  P -->|lo atiende| T
+  C -->|cita o cotización| S[Servicio]
+  S -->|lo atiende| T
+```
+
+---
+
+### Visitante (sin sesión)
+
+1. Abre `/` y ve la **portada** (ver «Portada» abajo). Puede buscar, abrir un producto (`/producto/:id`), una categoría, una tienda (`/store/profile/:id`), el directorio `/tiendas` y `/servicios`.
+2. Puede **agregar al carrito** sin cuenta: esos artículos se guardan como carrito de invitado en el teléfono y, al iniciar sesión, se **suman** al carrito de la persona.
+3. Al intentar **comprar, agendar una cita, pedir cotización, calificar, dar favorito o participar en un sorteo**, la app lo manda a `/login` y, al entrar, lo devuelve a donde iba (`?redirect=`).
+4. Si abre un enlace compartido de una tienda o producto, la flecha de regreso lo lleva a la portada cuando no hay historial dentro de la app.
+
+### Cliente
+
+**Alta e ingreso**
+- `/register`: nombre, correo, fecha de nacimiento, género, celular, contraseña y domicilio (calle, número, colonia, municipio). Acepta los Términos y la Privacidad (se guarda la versión aceptada y la fecha). El formulario se **guarda como borrador** (nunca la contraseña) por si se sale a otra app a revisar algo.
+- `/login`: celular + contraseña. «¿Olvidaste tu contraseña?» manda un **código por correo** (servidor Express) para crear una nueva.
+- Si el celular también es de un administrador, tras la contraseña pregunta **cómo entrar** (cliente o administrador).
+
+**Portada (`/`)**: barra fija (menú ☰ · buscador · carrito · perfil/logo) → carrusel de banners (el **sorteo va primero**) → categorías → «Explorar» (los 10 más recientes) → tiendas destacadas → promociones vigentes («Destacados») → servicios recientes → lista **Productos** (más nuevos primero; un selector permite verlos del más viejo al más nuevo; se pintan de 12 en 12 al bajar). El menú ☰ lleva a Home, Carrito, Favoritos, Categorías, Tiendas, Servicios, Mi perfil y a **instalar la app** en iPhone o Android. Un selector (`SelectorModo`) alterna entre ver productos o servicios.
+
+**Flujo de compra de productos**
+```mermaid
+flowchart LR
+  A[Producto / variante] --> B[Carrito por tienda]
+  B --> C[Checkout: 1 domicilio]
+  C --> D[2 pago: efectivo o transferencia]
+  D --> E[3 resumen + aceptar Términos]
+  E --> F[Pedido creado]
+  F --> G[Seguimiento en Mis pedidos]
+```
+1. **Detalle de producto**: fotos, variantes (color/tamaño/material), disponibilidad (o «Bajo pedido»), calificación, favorito, compartir. Una tienda con la venta pausada muestra el artículo pero no deja agregarlo.
+2. **Carrito** (`/cart`): agrupado por tienda; las **tiendas cerradas** se atenúan y no cuentan en el total («Comprar N disponibles»). «Continuar compra» pide sesión si no la hay.
+3. **Checkout** (`/checkout`, 3 pasos): domicilio de envío (o registrar uno), forma de pago (el pago se hace **directo a la tienda**: efectivo o transferencia; la plataforma no cobra) y resumen con el aviso de protección. **No se confirma sin aceptar los Términos.**
+4. **Pedido**: se descuenta el stock de cada variante con una transacción (si falta, se revierte y se avisa). Un pedido puede incluir **varias tiendas**; cada una lleva su propio estatus.
+5. **Seguimiento** (`/pedidos`, `/pedido/:id`): `Preparación → Atendiendo → Enviado → Entregado` (o `Cancelado`). El cliente **puede cancelar solo durante los primeros 5 minutos** y mientras ninguna tienda haya empezado a atender; después, hablando con la tienda. Si la tienda no atiende en **40 minutos**, el sistema cancela su parte y regresa el stock. Cada cancelación muestra quién la hizo y el motivo. Con artículos «bajo pedido», la tienda lo contactará (puede escribirle por WhatsApp).
+
+**Servicios (citas y cotizaciones)**
+- **Descubrir**: `/servicios` (directorio con buscador y categorías), el carrusel «Servicios recientes» de la portada y el catálogo dentro del perfil de cada tienda → `/servicio/:tiendaId/:servicioId`.
+- **Agendar** (`/reservar/...`): elige profesional (si hay equipo), día y hora entre los **bloques realmente libres** (respeta horario, descansos, vacaciones y anticipación mínima); el sistema impide reservas dobles. Queda `Pendiente` hasta que la tienda confirma. **Mis citas** (`/mis-citas`) permite verlas y cancelarlas.
+- **Cotizar** (`/cotizar/...`): describe lo que necesita, hasta 4 imágenes de referencia, fecha tentativa y si es a domicilio. La tienda responde con precio, condiciones y vigencia; el cliente **acepta o rechaza** en **Mis cotizaciones** (`/mis-cotizaciones`). Estados: pendiente → en revisión → cotizada → aceptada → completada (más rechazada y vencida). Máximo 5 solicitudes abiertas por tienda.
+- Los borradores de la solicitud también se guardan solos.
+
+**Perfil (`/perfil`)**: pestañas 👤 Yo (datos, foto, cambiar contraseña, editar), 🛒 Pedidos, ❤️ Favoritos, 🏪 Tiendas favoritas, 📍 Direcciones y ⚙️ Configuración (tema, paleta, versión). Aquí también están **Mis citas**, **Mis cotizaciones** y la sección **Sorteos**. El menú de pestañas puede ocultarse.
+
+**Sorteos**: toca el banner del sorteo (o escribe el código en tu perfil) y captura **el código que te dio una tienda patrocinadora**. Una participación por cliente y sorteo; si el código no sirve, el mismo diálogo te deja corregirlo. El ganador se anuncia con nombre recortado («María G.») y efecto *Text Scramble*.
+
+**Favoritos y calificaciones**: favoritos de artículos y de tiendas (local en el teléfono y respaldado en Firebase); calificación de 1 a 5 estrellas a artículos y tiendas (un voto por cliente).
+
+### Tienda de productos
+
+**Alta (`/store/register`, asistente de 5 pasos)**: 1 Información básica (nombre, categoría, tipo de negocio *Productos / Servicios / Mixto*, contraseña) → 2 Domicilio (**municipio con menú desplegable** y colonia) → 3 Datos de contacto (celular, correo, redes con enlace opcional) → 4 Información de venta (horario, formas de pago, envío y zonas de entrega) → 5 Extras. Un celular puede tener **hasta 3 tiendas** con la misma contraseña. La primera nace **activa con 15 días de prueba**; las siguientes quedan pendientes de aprobación. Aparte de eso, el administrador puede cerrar el registro de tiendas nuevas.
+
+**Ingreso (`/store/login`)**: celular + contraseña; si el celular tiene varias tiendas, elige cuál administrar. Con la sesión abierta la tienda **no puede salirse de su pantalla principal con «Atrás»** y no ve botón de regresar en su perfil.
+
+**Pantalla principal (`/store/profile`)**: su perfil público con **🔔 campana** fija (pedidos por atender con cuenta regresiva, artículos agotados o por agotarse, citas y cotizaciones pendientes) y el **menú lateral**: una pestaña fija en el borde izquierdo que se abre con un toque o **deslizándola a la derecha**, y se cierra deslizando a la izquierda. El botón **🎁 Sorteo** aparece si la tienda patrocina un sorteo abierto o por empezar: abre la **lista de sus códigos** con *Copiar* y *Compartir* (WhatsApp o menú del teléfono) para que más personas entren al sorteo.
+
+**Menú de la tienda**
+- **Mi tienda**: Editar mi tienda (datos, logo, banner, horario, redes, pagos, envío, zonas).
+- **Panel de artículos**: Mis artículos · Agregar artículo · Pedidos · Crear promoción.
+- **Mis tiendas**: cambiar entre las tiendas del celular o agregar otra.
+- Atajos: Ver carrito, Cómo llegar (mapa), Llamar, Cerrar sesión. (El *Estudio de diseño* y *Crear publicación* existen pero están ocultos del menú.)
+
+**Publicar un artículo (`/store/products/:id`)**: formulario en pasos (datos, fotos con recorte, variantes opcionales, precio y existencias), **vista previa** junto a los números de los pasos, y **borrador automático** (texto y fotos) para no perder lo capturado al cambiar de app. Requiere **membresía vigente**. Opciones: stock por variante o ilimitado, **bajo pedido**, escanear SKU con la cámara.
+
+**Atender pedidos (`/store/pedidos/:id`)**, en tiempo real: *Nuevo · sin atender* → **Atender** → **Marcar enviado** → **Marcar entregado**; cancelar exige **motivo**. Hay botón **💬 Mandar WhatsApp** al cliente. Atender detiene el reloj de cancelación automática (40 min).
+
+**Inventario**: desde la campana o `/store/articles/:id` puede **pausar la venta** (sigue visible, no se compra), **dar de baja** (se oculta), **actualizar stock** (con conteo por cámara).
+
+**Promociones (`/store/promociones/:id`)**: descuento con vigencia sobre artículos ya publicados; salen en «Destacados» de la portada mientras duren.
+
+**Membresía**: ver abajo (sección 9). Estados: `pendiente`, `activa`, `vencida` (pasada la gracia) y `bloqueada`. Pagar la primera membresía durante la prueba regala **un mes extra**. Sin membresía vigente no se publica nada nuevo; una tienda vencida o bloqueada deja de vender.
+
+**Difusión**: botón *Compartir* (perfil y productos), tarjeta «Crear publicación» (flyers de promoción con recorte de fondo y escenas con IA, hoy oculta) y *Estudio de diseño* (`/studio`, local y gratuito).
+
+### Tienda de servicios (y mixta)
+
+Misma alta, ingreso, campana y menú; el **tipo de negocio** (`productos | servicios | mixto`) decide qué paneles aparecen. En «solo servicios» no hay artículos, pedidos ni carrito, y el paso 4 del registro es «Atención y horario» (modalidad *local / domicilio / ambas* y cobertura).
+
+- **Panel de servicios**: Resumen (`/store/panel/:id`: citas de hoy, pendientes, cotizaciones, clientes) · Mis servicios · Citas · Cotizaciones · Clientes · Horarios y equipo.
+- **Mis servicios** (`/store/servicios/:id`): lista y botón **＋** que abre un diálogo para agregar el servicio (nombre, categoría, descripción, hasta 6 fotos, precio fijo / «desde» / a cotizar, duración, modalidad y cómo se contrata: cita o cotización). Borrador automático al crear.
+- **Horarios y equipo** (`/store/horarios/:id`): horario semanal por profesional, descansos, bloqueos y vacaciones, anticipación mínima y días máximos hacia adelante. Siempre existe el profesional «principal».
+- **Citas** (`/store/citas/:id`): `Pendiente → Confirmada → Completada`, o `Rechazada` / `Cancelada`; solo se muestran los botones que corresponden a cada estado.
+- **Cotizaciones** (`/store/cotizaciones/:id`): ver la solicitud e imágenes, pasar a revisión, **responder con precio, condiciones y vigencia**, rechazar o completar. Cada cambio es una transacción: si cliente y tienda actúan a la vez, solo uno gana y el otro recibe un aviso claro.
+- **Clientes** (`/store/clientes/:id`): quienes han reservado o cotizado, con su historial.
+- Misma regla de **membresía** que los productos para publicar servicios.
+
+### Administrador
+
+Entra en `/admin/login` (celular + contraseña de `admins/`, sin Firebase Auth). Roles `superadmin` y `admin`; solo el superadmin crea o cambia cuentas.
+
+| Pantalla | Para qué sirve |
+| --- | --- |
+| `/admin` Tablero | Contadores por estatus, tiendas pendientes, por vencer en 7 días, avisos «Ya pagué» y última revisión automática de membresías |
+| `/admin/tiendas` y detalle | Aprobar, bloquear, **registrar pagos manuales**, ver historial; abrir/cerrar el **registro de tiendas nuevas**; vaciar artículos de prueba (con confirmación escrita) |
+| `/admin/configuracion` | Precios de membresía, días de gracia, modo de pago (`links` manual o `automatico` con Mercado Pago), mantenimiento, registro abierto |
+| `/admin/categorias` | Catálogo de categorías (renombrar se propaga a tiendas y artículos) |
+| `/admin/banners` | Carrusel de la portada: imagen, título, enlace, vigencia y orden |
+| `/admin/sorteos` | Crear el sorteo, **códigos por tienda** (con límite de usos), ver participantes por tienda y **sortear** al azar |
+| `/admin/sorteos` | Sorteos patrocinados: crear, códigos por tienda, participantes y sorteo del ganador |
+| `/admin/apariencia` | Paletas de color y temáticas de temporada |
+| `/admin/municipios` | Municipios de Jalisco con alcance: solo los marcados se ofrecen al registrar tiendas |
+| `/admin/apariencia` | Paletas de color, paletas propias y temáticas de temporada |
+| `/admin/cuentas` | Cuentas de administrador y **soporte a clientes** (restablecer contraseña, corregir nombre o correo) |
+
+El admin también puede **cambiar de perfil** (botón junto a la campana) para ver la app como un cliente o una tienda de su mismo celular, y un botón flotante «Volver a Admin» lo regresa al panel.
+
+### Servidor y agentes
+
+- **Express en Render** (`src/services/`): recuperar contraseña por correo, pagos de membresía con Mercado Pago (preferencia + webhook firmado), escenas de fondo con IA (Cloudflare Workers AI, con límites por día y por IP) y el agente de WhatsApp. En el plan gratuito, la primera respuesta tras inactividad puede tardar ~1 minuto.
+- **Agente de WhatsApp**: pregunta «¿cliente o tienda?». El cliente consulta artículos, precios y datos de tiendas; la tienda (con su contraseña, sesión del día) publica artículos con foto, ve y edita su perfil. Detalle en la sección 3.
+- **Revisión de membresías**: la función `revisarMembresias` (carpeta `functions/`) bloquea tiendas vencidas y manda recordatorios, pero **no está desplegada** (requiere plan Blaze); mientras tanto se corre a mano con `node scripts/revisar-membresias.mjs`.
+
+---
+
+## Funciones transversales
+
+- **App instalable (PWA)**: en Android el botón instala directo (`beforeinstallprompt`); en iPhone se muestran los pasos con una flecha. Entradas «Instalar en iPhone/Android» en el menú de la portada. La app instalada se actualiza sola (`/version.json`).
+- **Borradores automáticos** (`utils/borrador.ts`, `composables/useBorrador.ts`): artículo nuevo, servicio nuevo, solicitud de cotización y registro de cliente guardan lo capturado (texto y fotos, en localStorage/IndexedDB) al salir a otra app y lo recuperan al volver. Nunca se guardan contraseñas.
+- **Navegación y scroll**: el `<body>` es quien se desplaza; cada pantalla nueva abre desde arriba y «Atrás» regresa al punto donde se estaba (`router/scroll.ts`). «Atrás» no saca a la tienda con sesión de su pantalla principal.
+- **Rendimiento**: rutas cargadas bajo demanda, portada rápida (primero 40 artículos, luego el catálogo completo), listas por tandas, imágenes optimizadas por Cloudinary (`f_auto,q_auto,w_*`), esqueletos de carga.
+- **Tema y paletas**: claro/oscuro del sistema, cuatro paletas fijas, paletas propias y temáticas de temporada elegidas por el administrador.
+- **Deslizar para actualizar** en móvil desde la cabecera; sin zoom accidental.
+- **Legal**: Términos y Privacidad con versión; cada pedido guarda qué versión se aceptó.
 
 ---
 
@@ -232,6 +385,10 @@ Las zonas válidas están en `SELECTOR_CABECERA` (`PullToRefresh.vue`): `.page-h
 | `/pedidos`, `/pedido/:id` | Mis pedidos y seguimiento con historial, motivo de cancelación y cancelación |
 | `/favoritos`, `/perfil` | Favoritos y perfil (datos, compras, favoritos, tiendas favoritas, direcciones, configuración) |
 | `/login`, `/register` | Acceso y registro de clientes (ver "Un celular, dos accesos" en la sección 10) |
+| `/servicios`, `/servicio/:tiendaId/:servicioId` | Directorio de servicios y su detalle |
+| `/reservar/:tiendaId/:servicioId`, `/mis-citas` | Agendar una cita y ver mis citas |
+| `/cotizar/:tiendaId/:servicioId`, `/mis-cotizaciones` | Pedir una cotización y ver mis cotizaciones |
+| `/promocion/:id`, `/productos`, `/about` | Detalle de promoción, lista de productos y «Acerca de» |
 
 **Tienda**
 
@@ -242,6 +399,9 @@ Las zonas válidas están en `SELECTOR_CABECERA` (`PullToRefresh.vue`): `.page-h
 | `/store/articles/:id` | Catálogo de la tienda; la dueña o dueño ve además pausar venta / dar de baja |
 | `/store/products/:id`, `/store/product/edit/:articuloId` | Alta y edición de productos |
 | `/store/pedidos/:id_tienda` | Gestión de pedidos en tiempo real (Atender, Marcar enviado, Entregado, Cancelar) |
+| `/store/promociones/:id` | Descuentos con vigencia sobre artículos publicados |
+| `/store/publicaciones/:id`, `/studio` | Herramientas de difusión (hoy ocultas del menú) |
+| `/store/panel/:id`, `/store/servicios/:id`, `/store/citas/:id`, `/store/cotizaciones/:id`, `/store/clientes/:id`, `/store/horarios/:id` | Panel de servicios: resumen, catálogo, citas, cotizaciones, clientes y horarios/equipo |
 
 **Administrador** (login propio sin Firebase Auth, `useAdmin.ts`; guard en `modules/admin/adminRoutes.ts`)
 
