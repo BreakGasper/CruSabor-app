@@ -1,6 +1,6 @@
 <template>
   <!--
-    Pestaña en el borde izquierdo: aparece cuando el botón ☰ ya quedó arriba (al bajar por la pantalla).
+    Pestaña fija en el borde izquierdo para abrir el menú.
     Se toca, o se desliza hacia la derecha, para abrir el menú.
   -->
   <Transition name="pestana">
@@ -17,12 +17,13 @@
       @pointercancel="terminar"
     >
       <span class="rayas" aria-hidden="true">›</span>
+      <span v-if="insignia" class="insignia">{{ insignia > 99 ? '99+' : insignia }}</span>
     </button>
   </Transition>
 </template>
 
 <script setup lang="ts">
-defineProps<{ visible: boolean }>();
+defineProps<{ visible: boolean; insignia?: number }>();
 const emit = defineEmits<{ (e: 'abrir'): void }>();
 
 const UMBRAL = 24; // píxeles hacia la derecha para contar como deslizamiento
@@ -76,6 +77,19 @@ function abrir() {
   box-shadow: 2px 3px 10px var(--color-shadow);
   touch-action: pan-y; /* el deslizamiento horizontal es de la pestaña; el vertical sigue siendo scroll */
   cursor: pointer;
+}
+.insignia {
+  position: absolute;
+  top: -8px;
+  left: 2px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.7rem;
+  line-height: 18px;
+  text-align: center;
 }
 .pestana-enter-active,
 .pestana-leave-active {

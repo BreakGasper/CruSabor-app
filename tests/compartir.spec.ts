@@ -322,7 +322,7 @@ describe('Las pantallas que se comparten tienen salida', () => {
     llegarDe(null);
     const w = await montarPerfil();
 
-    await w.get('.back-btn arrow-back-stub').trigger('click');
+    document.body.querySelector('.back-btn arrow-back-stub')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(routerMock.replace).toHaveBeenCalledWith('/');
     expect(routerMock.back).not.toHaveBeenCalled();
     w.unmount();
@@ -332,7 +332,7 @@ describe('Las pantallas que se comparten tienen salida', () => {
     llegarDe('/tiendas');
     const w = await montarPerfil();
 
-    await w.get('.back-btn arrow-back-stub').trigger('click');
+    document.body.querySelector('.back-btn arrow-back-stub')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(routerMock.back).toHaveBeenCalledTimes(1);
     expect(routerMock.replace).not.toHaveBeenCalled();
     w.unmount();
