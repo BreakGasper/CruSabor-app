@@ -261,7 +261,7 @@ describe('CLIENTE · PedidoDetalle', () => {
     const w = await montar(id);
 
     expect(w.find('.badge').text()).toBe('En preparación');
-    expect(textos(w, '.step-label')).toEqual(['En preparación', 'Atendiendo tu pedido', 'En camino', 'Entregado']);
+    expect(textos(w, '.step-label')).toEqual(['Recibido', 'Atendiendo', 'Enviado', 'Entregado']);
     expect(w.findAll('.step.done')).toHaveLength(1);
     expect(w.findAll('.por-tienda li')).toHaveLength(2); // dos tiendas
     expect(w.find('.btn-cancelar').exists()).toBe(true);
