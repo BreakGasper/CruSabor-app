@@ -2,6 +2,13 @@
   <article class="tienda-card" @click="$emit('abrir', tienda)">
     <div class="banner">
       <img loading="lazy" decoding="async" :src="imagenOptimizada(tienda.bannerUrl || tienda.logoUrl, 700) || placeholderBanner" :alt="tienda.nombreTienda" @error="onImgError" />
+      <span
+        v-if="estaAbierta(tienda.tiendaId) !== undefined"
+        class="insignia"
+        :class="estaAbierta(tienda.tiendaId) ? 'abierta' : 'cerrada'"
+        :data-testid="estaAbierta(tienda.tiendaId) ? 'insignia-abierta' : 'insignia-cerrada'"
+        :title="estaAbierta(tienda.tiendaId) ? 'Abierta ahora' : aperturaDe(tienda.tiendaId) || 'Cerrada por ahora'"
+      >{{ estaAbierta(tienda.tiendaId) ? 'Abierta' : 'Cerrada' }}</span>
       <img v-if="tienda.logoUrl" class="logo" decoding="async" :src="imagenOptimizada(tienda.logoUrl, 160)" alt="" @error="onLogoError" />
     </div>
 
@@ -49,12 +56,14 @@ import StarRating from '@/components/StarRating.vue';
 import type { Tienda } from '@/composables/useTiendas';
 import { useTiendasFavoritas } from '@/db/composables/useTiendasFavoritas';
 import { useCalificaciones } from '@/composables/useCalificaciones';
+import { useHorarioTiendas } from '@/composables/useHorarioTienda';
 import placeholderBanner from '@/assets/icons/default_articulo.png';
 
 withDefaults(defineProps<{ tienda: Tienda; detalle?: boolean }>(), { detalle: false });
 defineEmits<{ (e: 'abrir', tienda: Tienda): void }>();
 
 const { esFavorita, toggle } = useTiendasFavoritas();
+const { estaAbierta, aperturaDe } = useHorarioTiendas();
 const { resumenDe } = useCalificaciones('tiendas');
 
 function onImgError(e: Event) {
@@ -93,6 +102,27 @@ function onLogoError(e: Event) {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+.insignia {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 2px 8px;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+.insignia.abierta {
+  background: var(--ok-fondo);
+  color: var(--ok-texto);
+}
+.insignia.cerrada {
+  background: var(--peligro-fondo);
+  color: var(--peligro-texto);
 }
 .logo {
   position: absolute;

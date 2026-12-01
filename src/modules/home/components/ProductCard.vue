@@ -8,6 +8,17 @@
         :alt="producto.nombre"
         @error="onImgError"
       />
+      <!-- Insignias sobre la foto (máx. 2, por prioridad) -->
+      <div v-if="insignias.length" class="insignias">
+        <span
+          v-for="i in insignias"
+          :key="i.id"
+          class="insignia"
+          :class="i.id"
+          :data-testid="`insignia-${i.id}`"
+          :title="i.titulo"
+        >{{ i.texto }}</span>
+      </div>
       <!-- ❤️ Favorito real (solo con sesión) -->
       <button
         v-if="sessionUsuarioValidation()"
@@ -45,7 +56,6 @@
           ${{ Number(producto.precio).toFixed(2) }}
         </span>
         <span v-if="ventaPausada(producto)" class="tag agotado" title="La tienda pausó la venta por el momento">Venta pausada</span>
-        <span v-else-if="esPorPedido(producto)" class="tag por-pedido" title="La tienda lo elabora cuando lo pides">Bajo pedido</span>
         <span v-else-if="sinStock(producto)" class="tag agotado">Agotado</span>
         <span v-else-if="sinEnvioTienda(producto)" class="tag sin-envio">Sin envío</span>
       </div>
@@ -86,7 +96,10 @@
 </template>
 
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { resumenStock, fechaArticulo } from "@/composables/useArticulos";
+import { useHorarioTiendas } from "@/composables/useHorarioTienda";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { FIREBASE_STORAGE_BASE_URL, imagenUrl } from "@/constants/firebase_util";
 import { imagenOptimizada } from "@/utils/imagenOptimizada";
@@ -101,6 +114,37 @@ import { usePromociones } from "@/composables/usePromociones";
 
 const router = useRouter();
 const props = defineProps<{ producto: Producto }>();
+
+const DIAS_NUEVO = 7;
+const ahora = ref(Date.now());
+let timerAhora: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  ahora.value = Date.now();
+  timerAhora = setInterval(() => { ahora.value = Date.now(); }, 60_000);
+});
+onBeforeUnmount(() => clearInterval(timerAhora));
+
+const { estaCerrada, aperturaDe } = useHorarioTiendas();
+
+/** Hasta 2 insignias, en orden de prioridad: Cerrada > Por agotarse > Bajo pedido > Nuevo. */
+const insignias = computed(() => {
+  const p = props.producto;
+  const lista: Array<{ id: string; texto: string; titulo: string }> = [];
+  if (estaCerrada(p.tiendaId)) {
+    lista.push({ id: "cerrada", texto: "Cerrada", titulo: aperturaDe(p.tiendaId) || "Tienda cerrada por ahora" });
+  }
+  if (!ventaPausada(p) && resumenStock(p).estado === "bajo") {
+    lista.push({ id: "por-agotarse", texto: "Por agotarse", titulo: "Quedan pocas piezas" });
+  }
+  if (esPorPedido(p)) {
+    lista.push({ id: "bajo-pedido", texto: "Bajo pedido", titulo: "La tienda lo elabora cuando lo pides" });
+  }
+  const f = fechaArticulo(p);
+  if (f > 0 && f <= ahora.value && ahora.value - f <= DIAS_NUEVO * 86_400_000) {
+    lista.push({ id: "nuevo", texto: "Nuevo", titulo: "Publicado esta semana" });
+  }
+  return lista.slice(0, 2);
+});
 
 const { cantidadEnCarrito, aumentar, disminuir, stockDe, sinStock, sinEnvioTienda, esPorPedido, ventaPausada } = useCarritoRapido();
 const { toggleFavoritoLocal, estaFavorito } = useHorizontalCarousel();
@@ -150,6 +194,47 @@ function onImgError(e: Event) {
   display: block;
   border-radius: 12px;
   background: var(--surface-2);
+}
+
+/* Insignias sobre la foto: arriba a la izquierda, sin tocar el corazón de la derecha */
+.insignias {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  max-width: calc(100% - 70px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  z-index: 4;
+  pointer-events: none;
+}
+.insignia {
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 2px 8px;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.insignia.nuevo {
+  background: var(--ok-fondo);
+  color: var(--ok-texto);
+}
+.insignia.por-agotarse {
+  background: var(--aviso-fondo);
+  color: var(--aviso-texto);
+}
+.insignia.bajo-pedido {
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-text);
+}
+.insignia.cerrada {
+  background: var(--peligro-fondo);
+  color: var(--peligro-texto);
 }
 
 /* ❤️ Corazón */
