@@ -115,3 +115,23 @@ describe('LineaPasosPedido', () => {
     );
   });
 });
+
+describe('casos borde', () => {
+  const ahora = new Date('2026-06-15T20:00:00Z');
+  const base: any = { id_pedido: 'P1', items: [{ proveedor: 'A' }, { proveedor: 'B' }], estatus: 'Cancelado', estatusPorTienda: { A: 'Cancelado', B: 'Cancelado' }, fecha_creacion: '2026-06-15T18:00:00Z' };
+  it('varias tiendas: «Cancelado» muestra la hora de la ÚLTIMA cancelación', () => {
+    const w = mount(LineaPasosPedido, { props: { ahora, pedido: { ...base, historial: [
+      { estatus: 'Cancelado', fecha: '2026-06-15T18:40:00Z', por: 'sistema', tiendaId: 'A' },
+      { estatus: 'Cancelado', fecha: '2026-06-15T19:30:00Z', por: 'tienda', tiendaId: 'B' },
+    ] } } });
+    expect(w.get('[data-testid="hora-Cancelado"]').text()).toBe('hoy 13:30');
+  });
+  it('pedido viejo sin fecha_creacion: «Recibido» usa la fecha en texto', () => {
+    const w = mount(LineaPasosPedido, { props: { ahora, pedido: { id_pedido: 'P2', items: [], estatus: 'Preparacion', fecha_hora: '15/6/2026, 12:05:00' } as any } });
+    expect(w.get('[data-testid="hora-Preparacion"]').text()).not.toBe('—');
+  });
+  it('medianoche: 00:05 y no 24:05', () => {
+    const w = mount(LineaPasosPedido, { props: { ahora, pedido: { id_pedido: 'P3', items: [], estatus: 'Preparacion', fecha_creacion: '2026-06-15T06:05:00Z' } as any } });
+    expect(w.get('[data-testid="hora-Preparacion"]').text()).toContain('00:05');
+  });
+});

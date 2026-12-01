@@ -15,7 +15,7 @@
         :aria-current="paso.actual ? 'step' : undefined"
         :data-testid="`paso-${paso.estatus}`"
       >
-        <span class="step-dot" aria-hidden="true">{{ paso.estatus === 'Cancelado' ? '✖' : '' }}</span>
+        <span class="step-dot" aria-hidden="true">{{ paso.estatus === 'Cancelado' ? '✖' : paso.alcanzado ? '✓' : '' }}</span>
         <span class="step-label" aria-hidden="true">{{ paso.etiqueta }}</span>
         <span class="step-hora" :data-testid="`hora-${paso.estatus}`" aria-hidden="true">{{ paso.hora || '—' }}</span>
         <span class="visually-hidden">{{ paso.lector }}</span>
@@ -35,6 +35,7 @@
 import { computed } from "vue";
 import {
   clientePuedeCancelar,
+  fechaPedido,
   tiempoRestanteCancelacionCliente,
   tiempoRestanteAtencion,
   tiendasDelPedido,
@@ -64,7 +65,7 @@ const fmtHora = new Intl.DateTimeFormat("es-MX", {
   timeZone: ZONA,
   hour: "2-digit",
   minute: "2-digit",
-  hour12: false,
+  hourCycle: "h23", // 00:05 a medianoche (hour12:false daba 24:05 en algunos motores)
 });
 const fmtFechaCorta = new Intl.DateTimeFormat("es-MX", {
   timeZone: ZONA,
@@ -73,8 +74,8 @@ const fmtFechaCorta = new Intl.DateTimeFormat("es-MX", {
 });
 
 /** "hoy 14:32" o "12 may 14:32" (zona de México); null si la fecha no es válida */
-function formatoHora(iso: string | undefined, ahora: Date): string | null {
-  if (!iso) return null;
+function formatoHora(iso: string | number | undefined, ahora: Date): string | null {
+  if (iso === undefined || iso === null || iso === "" || iso === 0) return null;
   const d = new Date(iso);
   if (isNaN(d.getTime())) return null;
   const hora = fmtHora.format(d);
@@ -82,8 +83,14 @@ function formatoHora(iso: string | undefined, ahora: Date): string | null {
   return `${fmtFechaCorta.format(d).replace(/\./g, "")} ${hora}`;
 }
 
+/** Hora de un paso: la primera vez que se llegó a él (si varias tiendas avanzan, cuenta la primera) */
 const fechaDe = (estatus: EstatusPedido): string | undefined =>
   props.pedido.historial?.find((h) => h.estatus === estatus)?.fecha;
+/** «Cancelado» global ocurre cuando cancela la ÚLTIMA tienda: cuenta la última cancelación */
+const fechaCancelacion = (): string | undefined => {
+  const h = props.pedido.historial?.filter((x) => x.estatus === "Cancelado");
+  return h?.length ? h[h.length - 1].fecha : undefined;
+};
 
 interface PasoVista {
   estatus: EstatusPedido;
@@ -101,7 +108,9 @@ const pasos = computed<PasoVista[]>(() => {
 
   const horaDe = (estatus: EstatusPedido) =>
     formatoHora(
-      fechaDe(estatus) ?? (estatus === "Preparacion" ? p.fecha_creacion : undefined),
+      estatus === "Cancelado"
+        ? fechaCancelacion()
+        : (fechaDe(estatus) ?? (estatus === "Preparacion" ? fechaPedido(p) : undefined)),
       props.ahora,
     );
 
@@ -212,6 +221,7 @@ const textoAtencion = computed(() => {
 .step.done .step-dot {
   background: var(--brand-blue-text);
   border-color: var(--brand-blue-text);
+  color: var(--on-primary);
 }
 .step.current .step-dot {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-blue-text) 22%, transparent);
@@ -243,8 +253,9 @@ const textoAtencion = computed(() => {
   font-size: 0.7rem;
   color: var(--text-muted);
 }
-.step.pendiente {
-  opacity: 0.6;
+.step.pendiente .step-dot {
+  border-style: dashed; /* pendiente se distingue por la forma, no solo por el color */
+  border-color: var(--text-muted);
 }
 
 .tiempo {
