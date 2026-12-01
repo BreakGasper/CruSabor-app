@@ -173,7 +173,13 @@
 
     <!-- Lista de todos los productos -->
     <section class="destacados">
-      <h2 class="title">Productos</h2>
+      <div class="productos-cabecera">
+        <h2 class="title">Productos</h2>
+        <select v-model="ordenProductos" class="orden-productos" data-testid="orden-productos" aria-label="Ordenar productos">
+          <option value="nuevos">Más nuevos primero</option>
+          <option value="viejos">Más viejos primero</option>
+        </select>
+      </div>
       <div class="grid">
         <ProductCard
           v-for="p in productosVisibles"
@@ -340,11 +346,16 @@ watch(centinela, (el) => {
 });
 onBeforeUnmount(() => observador?.disconnect());
 
+/** Orden de la lista "Productos": por defecto lo más nuevo arriba */
+const ordenProductos = ref<"nuevos" | "viejos">("nuevos");
+watch(ordenProductos, () => (mostrar.value = TANDA));
+
 const categoriasFiltradas = computed(() => {
-  if (!busqueda.value) return articulos.value; // Si está vacío, devuelve todos
-  return articulos.value.filter((p) =>
-    p.nombre.toLowerCase().includes(busqueda.value.toLowerCase())
-  );
+  const lista = !busqueda.value
+    ? articulos.value
+    : articulos.value.filter((p) => p.nombre.toLowerCase().includes(busqueda.value.toLowerCase()));
+  const signo = ordenProductos.value === "viejos" ? 1 : -1;
+  return [...lista].sort((a, b) => signo * (fechaArticulo(a) - fechaArticulo(b)));
 });
 
 function cerrarSesionLogin() {
@@ -404,6 +415,24 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.productos-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.productos-cabecera .title {
+  margin-bottom: 0;
+}
+.orden-productos {
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #ccc);
+  background: var(--card-bg, #fff);
+  color: inherit;
+  font-size: 0.85rem;
+}
 .home {
   width: 100%;
   max-width: 100%;
