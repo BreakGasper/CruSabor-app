@@ -11,6 +11,7 @@ export function normalizarTexto(s: unknown): string {
 }
 
 const LARGO_MINIMO = 2;
+const LARGO_EXACTO = 3;
 
 // Fuse se descarga la primera vez que se busca, para no engordar la carga inicial de la app
 let FuseCtor: typeof Fuse | null = null;
@@ -22,9 +23,13 @@ export const busquedaLista = () => FuseCtor !== null;
 /** Descarga el motor de búsqueda (una sola vez) */
 export function prepararBusqueda(): Promise<void> {
   if (FuseCtor) return Promise.resolve();
-  return (cargando ??= import('fuse.js').then((m) => {
-    FuseCtor = m.default;
-  }));
+  return (cargando ??= import('fuse.js')
+    .then((m) => {
+      FuseCtor = m.default;
+    })
+    .catch(() => {
+      cargando = null; // permite reintentar en la siguiente búsqueda; mientras tanto sirve la coincidencia simple
+    }));
 }
 
 // El índice se reconstruye solo si cambia la lista (referencia o tamaño), no en cada tecla
@@ -65,25 +70,45 @@ export function buscarProductos(lista: Producto[], texto: string): Producto[] {
   const palabras = consulta.split(/\s+/).filter((p) => p.length >= LARGO_MINIMO);
   if (!palabras.length) return lista;
 
-  // Mientras se descarga Fuse: coincidencia simple (sin tolerancia a errores)
-  if (!FuseCtor) {
-    return lista.filter((x) => {
-      const texto = normalizarTexto(`${x.nombre} ${x.categoria ?? ''} ${x.tiendaNombre ?? ''} ${x.descripcion ?? ''}`);
-      return palabras.every((w) => texto.includes(w));
-    });
-  }
-  const fuse = indiceDe(FuseCtor, lista);
+  // Palabras cortas (<= 3 letras): coincidencia exacta por inicio de palabra, sin tolerancia a errores
+  // (con typos, "pan" traería ruido). Las largas usan Fuse; mientras se descarga, subcadena exacta.
+  const fuse = FuseCtor ? indiceDe(FuseCtor, lista) : null;
+  const textos = new Map<Producto, string>();
+  const textoDe = (x: Producto) => {
+    let t = textos.get(x);
+    if (t === undefined) {
+      t = normalizarTexto(`${x.nombre} ${x.categoria ?? ''} ${x.tiendaNombre ?? ''} ${x.descripcion ?? ''}`);
+      textos.set(x, t);
+    }
+    return t;
+  };
+  const exacta = (palabra: string): Map<Producto, number> => {
+    const corta = palabra.length <= LARGO_EXACTO;
+    const m = new Map<Producto, number>();
+    for (const x of lista) {
+      const t = textoDe(x);
+      const ok = corta ? t.split(/[^a-z0-9]+/).some((tok) => tok.startsWith(palabra)) : t.includes(palabra);
+      if (ok) m.set(x, 0);
+    }
+    return m;
+  };
+
   let acumulado: Map<Producto, number> | null = null;
   for (const palabra of palabras) {
-    const encontrados = new Map<Producto, number>();
-    for (const r of fuse.search(palabra)) encontrados.set(r.item, r.score ?? 0);
+    let encontrados: Map<Producto, number>;
+    if (!fuse || palabra.length <= LARGO_EXACTO) {
+      encontrados = exacta(palabra);
+    } else {
+      encontrados = new Map();
+      for (const r of fuse.search(palabra)) encontrados.set(r.item, r.score ?? 0);
+    }
     if (!acumulado) {
       acumulado = encontrados;
     } else {
       const siguiente = new Map<Producto, number>();
-      for (const [p, s] of acumulado) {
+      for (const [p, sc] of acumulado) {
         const otra = encontrados.get(p);
-        if (otra !== undefined) siguiente.set(p, s + otra);
+        if (otra !== undefined) siguiente.set(p, sc + otra);
       }
       acumulado = siguiente;
     }

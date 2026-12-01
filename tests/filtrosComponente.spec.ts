@@ -68,4 +68,26 @@ describe('FiltrosProductos (componente)', () => {
     expect(ultimo(w)).toEqual(FILTROS_VACIOS);
     w.unmount();
   });
+  it('muestra "N+" mientras el total no es definitivo', () => {
+    const w = mount(FiltrosProductos, { props: { modelValue: { ...FILTROS_VACIOS }, categorias, total: 12, parcial: true } });
+    expect(w.text()).toContain('12+ productos');
+    w.unmount();
+  });
+  it('una categoría activa que ya no existe se reinicia y el chip no queda activo', async () => {
+    const w = montar({ ...FILTROS_VACIOS, categoriaId: 'c1' });
+    await w.setProps({ categorias: [{ id: 'c2', nombre: 'Fiestas' }] });
+    expect(w.find(t('chip-categoria')).classes()).not.toContain('activo');
+    expect(w.find(t('chip-categoria')).text()).toBe('Categoría ▾');
+    expect(ultimo(w).categoriaId).toBeNull();
+    w.unmount();
+  });
+  it('al elegir una opción el foco vuelve al chip que abrió el menú', async () => {
+    const w = montar();
+    await w.find(t('chip-precio')).trigger('click');
+    await w.find(t('opcion-precio-mas600')).trigger('click');
+    await w.vm.$nextTick();
+    await w.vm.$nextTick();
+    expect(document.activeElement).toBe(w.find(t('chip-precio')).element);
+    w.unmount();
+  });
 });

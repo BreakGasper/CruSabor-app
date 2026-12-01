@@ -180,7 +180,7 @@
           <option value="viejos">Más viejos primero</option>
         </select>
       </div>
-      <FiltrosProductos v-model="filtros" :categorias="categoriasChip" :total="productosLista.length" />
+      <FiltrosProductos v-model="filtros" :categorias="categoriasChip" :total="productosLista.length" :parcial="catalogoParcial" />
       <div v-if="sinResultados" class="sin-resultados" data-testid="sin-resultados">
         <p>No encontramos productos con esa búsqueda/filtros</p>
         <button type="button" class="btn-limpiar-filtros" @click="limpiarTodo">Limpiar filtros</button>
@@ -193,7 +193,7 @@
           @verDetalle="verDetalle"
         />
         <!-- Mientras llegan los primeros productos: tarjetas de relleno en lugar de una pantalla vacía -->
-        <div v-for="n in cargandoProductos ? 6 : 0" :key="'sk' + n" class="esqueleto-producto" data-testid="esqueleto-producto" aria-hidden="true">
+        <div v-for="n in cargandoProductos || buscandoTodavia ? 6 : 0" :key="'sk' + n" class="esqueleto-producto" data-testid="esqueleto-producto" aria-hidden="true">
           <span class="esq-foto"></span>
           <span class="esq-linea"></span>
           <span class="esq-linea corta"></span>
@@ -242,13 +242,13 @@ import FiltrosProductos from "../components/FiltrosProductos.vue";
 const ProductDetail = defineAsyncComponent(() => import("../components/ProductDetail.vue"));
 
 import { useArticulos, fechaArticulo } from "@/composables/useArticulos";
-import { obtenerCategorias, categoriasConArticulos, type CategoriaData } from "@/composables/useCategorias";
+import { obtenerCategorias, type CategoriaData } from "@/composables/useCategorias";
 import { usePromociones } from "@/composables/usePromociones";
 import { useEnvioTienda } from "@/composables/useEnvioTienda";
 import { useHorarioTiendas } from "@/composables/useHorarioTienda";
 import { useRelojMinuto } from "@/composables/useRelojMinuto";
 import { buscarProductos, prepararBusqueda, busquedaLista } from "@/utils/busquedaProductos";
-import { aplicarFiltros, hayFiltros, FILTROS_VACIOS, type FiltrosProductos as Filtros } from "@/utils/filtrosProductos";
+import { aplicarFiltros, categoriasParaFiltro, hayFiltros, FILTROS_VACIOS, type FiltrosProductos as Filtros } from "@/utils/filtrosProductos";
 import {
   cerrarSesion,
   cargarSesion,
@@ -258,7 +258,7 @@ import {
 } from "@/utils/sessionUser";
 
 // Portada rápida: primero llegan los últimos 40 productos y el catálogo completo se carga detrás (ver useArticulos)
-const { articulos, loading: cargandoArticulos } = useArticulos({ rapido: 40 });
+const { articulos, loading: cargandoArticulos, catalogoCompleto } = useArticulos({ rapido: 40 });
 const productoSeleccionado = ref<any | null>(null);
 const busqueda = ref("");
 const router = useRouter();
@@ -367,8 +367,15 @@ watch(ordenProductos, () => (mostrar.value = TANDA));
 /** Búsqueda inteligente (tolera errores y acentos); sin texto devuelve todo */
 const hayBusqueda = computed(() => busqueda.value.trim().length >= 2);
 const motorListo = ref(busquedaLista());
-watch(hayBusqueda, (hay) => {
-  if (hay && !motorListo.value) void prepararBusqueda().then(() => (motorListo.value = true));
+// En cada búsqueda (no solo al empezar) se reintenta la descarga si falló; mientras, sirve la búsqueda simple
+watch(busqueda, () => {
+  if (hayBusqueda.value && !motorListo.value) {
+    void prepararBusqueda()
+      .then(() => {
+        if (busquedaLista()) motorListo.value = true;
+      })
+      .catch(() => {});
+  }
 });
 const buscados = computed(() => {
   void motorListo.value; // al descargarse Fuse se vuelve a buscar con tolerancia a errores
@@ -388,7 +395,7 @@ const todasCategorias = ref<CategoriaData[]>([]);
 onMounted(async () => {
   todasCategorias.value = await obtenerCategorias();
 });
-const categoriasChip = computed(() => categoriasConArticulos(todasCategorias.value, articulos.value));
+const categoriasChip = computed(() => categoriasParaFiltro(todasCategorias.value, articulos.value));
 const { precioDe } = usePromociones();
 const { estaAbierta } = useHorarioTiendas();
 const { sinEnvio } = useEnvioTienda();
@@ -400,10 +407,20 @@ const productosLista = computed(() =>
     sinEnvio,
     ahora: new Date(ahora.value),
     nombreDeCategoria: (id) => todasCategorias.value.find((c) => c.id === id)?.nombre,
+    raizDeCategoria: (id) => {
+      let c = todasCategorias.value.find((x) => x.id === id);
+      for (let i = 0; c?.padreId && i < 10; i++) c = todasCategorias.value.find((x) => x.id === c!.padreId);
+      return c?.id;
+    },
   }),
 );
+// Con la tanda rápida (40) todavía no se conoce el total: no se da por definitivo "sin resultados" ni el contador
+const catalogoParcial = computed(() => !catalogoCompleto.value);
+const buscandoTodavia = computed(
+  () => catalogoParcial.value && !productosLista.value.length && (hayBusqueda.value || hayFiltros(filtros.value)),
+);
 const sinResultados = computed(
-  () => !productosLista.value.length && (hayBusqueda.value || hayFiltros(filtros.value)) && !cargandoProductos.value,
+  () => catalogoCompleto.value && !productosLista.value.length && (hayBusqueda.value || hayFiltros(filtros.value)),
 );
 watch(filtros, () => (mostrar.value = TANDA), { deep: true });
 function limpiarTodo() {

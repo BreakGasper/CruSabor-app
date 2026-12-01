@@ -46,4 +46,12 @@ describe('buscarProductos', () => {
     const l = [p('a', 'Cojín', { descripcion: 'tipo mochila' }), p('b', 'Mochila grande')];
     expect(ids(buscarProductos(l, 'mochila'))[0]).toBe('b');
   });
+  it('palabras de 3 letras o menos no toleran errores ("pan" no trae ruido)', () => {
+    const l = [p('a', 'Pan dulce'), p('b', 'Pantalón de mezclilla'), p('c', 'Lámpara'), p('d', 'Mochila'), p('e', 'Pen drive')];
+    const r = ids(buscarProductos(l, 'pan'));
+    expect(r).toEqual(expect.arrayContaining(['a', 'b']));
+    expect(r).not.toContain('c');
+    expect(r).not.toContain('e');
+    expect(ids(buscarProductos(l, 'mochla'))).toContain('d');
+  });
 });

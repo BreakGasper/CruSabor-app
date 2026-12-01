@@ -22,6 +22,7 @@ describe('useArticulos con carga rápida', () => {
     // ya con el catálogo completo (el mock responde al instante), pisa a la tanda rápida
     expect(result.articulos.value).toHaveLength(100);
     expect(result.loading.value).toBe(false);
+    expect(result.catalogoCompleto.value).toBe(true);
     unmount();
   });
 

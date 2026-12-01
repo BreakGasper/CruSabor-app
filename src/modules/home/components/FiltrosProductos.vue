@@ -1,11 +1,12 @@
 <template>
-  <div ref="raiz" class="filtros" data-testid="filtros-productos" @keydown.esc="cerrar">
+  <div ref="raiz" class="filtros" data-testid="filtros-productos">
     <div class="fila">
       <div class="chips" role="group" aria-label="Filtrar productos">
         <button
           type="button"
           class="chip"
-          :class="{ activo: modelValue.categoriaId !== null }"
+          ref="chipCategoria"
+          :class="{ activo: categoriaValida }"
           data-testid="chip-categoria"
           aria-haspopup="listbox"
           :aria-expanded="abierto === 'categoria'"
@@ -16,6 +17,7 @@
         <button
           type="button"
           class="chip"
+          ref="chipPrecio"
           :class="{ activo: modelValue.precio !== 'todos' }"
           data-testid="chip-precio"
           aria-haspopup="listbox"
@@ -48,11 +50,11 @@
           Limpiar
         </button>
       </div>
-      <span class="total" aria-live="polite">{{ total }} {{ total === 1 ? 'producto' : 'productos' }}</span>
+      <span class="total">{{ total }}{{ parcial ? '+' : '' }} {{ total === 1 && !parcial ? 'producto' : 'productos' }}</span>
     </div>
 
-    <ul v-if="abierto === 'categoria'" class="menu" role="listbox" aria-label="Categoría">
-      <li>
+    <ul v-if="abierto === 'categoria'" class="menu" :style="estiloMenu" role="listbox" aria-label="Categoría">
+      <li role="presentation">
         <button
           type="button"
           class="opcion"
@@ -65,7 +67,7 @@
           Todas
         </button>
       </li>
-      <li v-for="c in categorias" :key="c.id">
+      <li v-for="c in categorias" :key="c.id" role="presentation">
         <button
           type="button"
           class="opcion"
@@ -80,8 +82,8 @@
       </li>
     </ul>
 
-    <ul v-if="abierto === 'precio'" class="menu" role="listbox" aria-label="Precio">
-      <li>
+    <ul v-if="abierto === 'precio'" class="menu" :style="estiloMenu" role="listbox" aria-label="Precio">
+      <li role="presentation">
         <button
           type="button"
           class="opcion"
@@ -94,7 +96,7 @@
           Cualquiera
         </button>
       </li>
-      <li v-for="r in RANGOS_PRECIO" :key="r.valor">
+      <li v-for="r in RANGOS_PRECIO" :key="r.valor" role="presentation">
         <button
           type="button"
           class="opcion"
@@ -116,7 +118,7 @@
  * Chips de filtro de la lista "Productos": categoría, precio, abierta ahora y con envío.
  * No filtra nada por sí mismo: emite el nuevo modelo y quien lo usa aplica `aplicarFiltros`.
  */
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import {
   FILTROS_VACIOS,
   RANGOS_PRECIO,
@@ -129,17 +131,34 @@ const props = defineProps<{
   modelValue: FiltrosProductos;
   categorias: { id: string; nombre: string }[];
   total: number;
+  /** El total aún no es definitivo (el catálogo sigue cargando): se muestra como "12+" */
+  parcial?: boolean;
 }>();
 const emit = defineEmits<{ (e: 'update:modelValue', v: FiltrosProductos): void }>();
 
 const abierto = ref<'categoria' | 'precio' | null>(null);
 const raiz = ref<HTMLElement | null>(null);
+const chipCategoria = ref<HTMLElement | null>(null);
+const chipPrecio = ref<HTMLElement | null>(null);
+const estiloMenu = ref<Record<string, string>>({});
+const ANCHO_MENU = 220;
 
 const hay = computed(() => hayFiltros(props.modelValue));
-const etiquetaCategoria = computed(() => {
-  const c = props.categorias.find((x) => x.id === props.modelValue.categoriaId);
-  return c ? `Categoría: ${c.nombre}` : 'Categoría';
-});
+// Si la categoría activa ya no está en la lista, el chip no se muestra como activo (y se reinicia abajo)
+const categoriaElegida = computed(() => props.categorias.find((x) => x.id === props.modelValue.categoriaId));
+const categoriaValida = computed(() => !!categoriaElegida.value);
+const etiquetaCategoria = computed(() => (categoriaElegida.value ? `Categoría: ${categoriaElegida.value.nombre}` : 'Categoría'));
+
+// La lista de categorías llega tarde (async): solo se reinicia una vez que ya se ha visto alguna
+let vioCategorias = false;
+watch(
+  () => [props.categorias, props.modelValue.categoriaId] as const,
+  ([lista, id]) => {
+    if (lista.length) vioCategorias = true;
+    if (id !== null && vioCategorias && !lista.some((c) => c.id === id)) cambiar({ categoriaId: null });
+  },
+  { immediate: true },
+);
 const etiquetaPrecio = computed(() => {
   const r = RANGOS_PRECIO.find((x) => x.valor === props.modelValue.precio);
   return r ? `Precio: ${r.etiqueta}` : 'Precio';
@@ -149,18 +168,31 @@ function cambiar(parcial: Partial<FiltrosProductos>) {
   emit('update:modelValue', { ...props.modelValue, ...parcial });
 }
 function alternar(menu: 'categoria' | 'precio') {
-  abierto.value = abierto.value === menu ? null : menu;
+  if (abierto.value === menu) return cerrar(true);
+  // El menú se alinea bajo el chip pulsado, sin salirse del contenedor
+  const chip = menu === 'categoria' ? chipCategoria.value : chipPrecio.value;
+  if (chip && raiz.value) {
+    const izq = chip.getBoundingClientRect().left - raiz.value.getBoundingClientRect().left;
+    const max = Math.max(0, raiz.value.clientWidth - ANCHO_MENU);
+    estiloMenu.value = { left: `${Math.round(Math.min(Math.max(0, izq), max))}px` };
+  }
+  abierto.value = menu;
 }
-function cerrar() {
+/** Cierra el menú; con `devolverFoco` el foco vuelve al chip que lo abrió */
+function cerrar(devolverFoco = false) {
+  const menu = abierto.value;
   abierto.value = null;
+  if (devolverFoco && menu) {
+    void nextTick(() => (menu === 'categoria' ? chipCategoria.value : chipPrecio.value)?.focus());
+  }
 }
 function elegirCategoria(id: string | null) {
   cambiar({ categoriaId: id });
-  cerrar();
+  cerrar(true);
 }
 function elegirPrecio(valor: RangoPrecio) {
   cambiar({ precio: valor });
-  cerrar();
+  cerrar(true);
 }
 function limpiar() {
   cerrar();
@@ -171,7 +203,7 @@ function fuera(e: Event) {
   if (abierto.value && raiz.value && !raiz.value.contains(e.target as Node)) cerrar();
 }
 function teclado(e: KeyboardEvent) {
-  if (e.key === 'Escape') cerrar();
+  if (e.key === 'Escape' && abierto.value) cerrar(true);
 }
 onMounted(() => {
   document.addEventListener('click', fuera);
@@ -186,7 +218,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .filtros {
   position: relative;
-  z-index: 5; /* sobre las tarjetas, bajo la barra superior (100) y el menú ☰ */
+  z-index: 5; /* sobre las tarjetas, bajo la barra superior de la portada (100), PageHeader (100) y TopBarFija/overlays (1000) */
   margin-bottom: 0.75rem;
 }
 .fila {
@@ -240,7 +272,7 @@ onBeforeUnmount(() => {
 }
 .menu {
   position: absolute;
-  top: calc(100% - 0.5rem);
+  top: calc(100% + 4px); /* debajo de los chips, sin tapar su borde */
   left: 0;
   min-width: 220px;
   max-width: 100%;

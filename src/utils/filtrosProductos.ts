@@ -36,7 +36,38 @@ export interface ContextoFiltros {
   sinEnvio(tiendaId?: string | null): boolean;
   /** Nombre de la categoría por id (para productos que solo traen el nombre) */
   nombreDeCategoria?(id: string): string | undefined;
+  /** Id de la categoría raíz de una categoría (la misma si ya es raíz; undefined si no se conoce) */
+  raizDeCategoria?(id: string): string | undefined;
   ahora?: Date;
+}
+
+/**
+ * Categorías para el menú del filtro: las raíz que tienen algún producto, ya sea directo,
+ * por una subcategoría suya (padreId) o porque el producto solo trae el nombre de la categoría
+ * (sin `categoriaId`). Así el menú y `aplicarFiltros` coinciden y no se ofrece una categoría vacía.
+ */
+export function categoriasParaFiltro(
+  todas: { id: string; nombre: string; padreId?: string }[],
+  articulos: Pick<Producto, 'categoriaId' | 'categoria'>[],
+): { id: string; nombre: string }[] {
+  const porId = new Map(todas.map((c) => [c.id, c]));
+  const raiz = (id: string) => {
+    let c = porId.get(id);
+    for (let i = 0; c?.padreId && i < 10; i++) c = porId.get(c.padreId);
+    return c;
+  };
+  const usadas = new Set<string>();
+  const nombres = new Set<string>();
+  for (const a of articulos) {
+    if (a.categoriaId) {
+      const r = raiz(a.categoriaId);
+      if (r) usadas.add(r.id);
+    } else if (a.categoria) nombres.add(a.categoria.trim().toLowerCase());
+  }
+  return todas
+    .filter((c) => !c.padreId && (usadas.has(c.id) || nombres.has(c.nombre.trim().toLowerCase())))
+    .map((c) => ({ id: c.id, nombre: c.nombre }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 
 export function aplicarFiltros(lista: Producto[], f: FiltrosProductos, ctx: ContextoFiltros): Producto[] {
@@ -46,7 +77,8 @@ export function aplicarFiltros(lista: Producto[], f: FiltrosProductos, ctx: Cont
   return lista.filter((p) => {
     if (f.categoriaId !== null) {
       if (p.categoriaId) {
-        if (p.categoriaId !== f.categoriaId) return false;
+        // Coincide la categoría o, si es una subcategoría, su categoría raíz (padreId)
+        if (p.categoriaId !== f.categoriaId && ctx.raizDeCategoria?.(p.categoriaId) !== f.categoriaId) return false;
       } else {
         // sin id: se compara por nombre de la categoría elegida
         const nombre = ctx.nombreDeCategoria?.(f.categoriaId);

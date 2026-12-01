@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aplicarFiltros, hayFiltros, FILTROS_VACIOS, type FiltrosProductos } from '@/utils/filtrosProductos';
+import { categoriasParaFiltro, aplicarFiltros, hayFiltros, FILTROS_VACIOS, type FiltrosProductos } from '@/utils/filtrosProductos';
 import type { Producto } from '@/types/Producto';
 
 const p = (id: string, precio: number, extra: Partial<Producto> = {}) =>
@@ -54,5 +54,20 @@ describe('filtros de productos', () => {
     const r = aplicarFiltros(l, f({ categoriaId: 'c1', precio: 'hasta100', abiertaAhora: true }), ctx({ estaAbierta: (id: string) => id === 'A' }));
     expect(ids(r)).toEqual(['a']);
     expect(hayFiltros(f({ conEnvio: true }))).toBe(true);
+  });
+  it('la categoría raíz incluye a los productos de sus subcategorías', () => {
+    const l = [p('a', 1, { categoriaId: 'sub' }), p('b', 1, { categoriaId: 'otra' })];
+    const raizDeCategoria = (id: string) => (id === 'sub' ? 'raiz' : id);
+    expect(ids(aplicarFiltros(l, f({ categoriaId: 'raiz' }), ctx({ raizDeCategoria })))).toEqual(['a']);
+  });
+  it('categoriasParaFiltro ofrece raíces con productos directos, por subcategoría o solo por nombre', () => {
+    const todas = [
+      { id: 'r1', nombre: 'Hogar' },
+      { id: 's1', nombre: 'Cocina', padreId: 'r1' },
+      { id: 'r2', nombre: 'Fiestas' },
+      { id: 'r3', nombre: 'Vacía' },
+    ];
+    const arts = [{ categoriaId: 's1' }, { categoria: 'fiestas' }] as any;
+    expect(categoriasParaFiltro(todas, arts).map((c) => c.id)).toEqual(['r2', 'r1']);
   });
 });
