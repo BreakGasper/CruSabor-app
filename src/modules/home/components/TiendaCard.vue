@@ -3,12 +3,11 @@
     <div class="banner">
       <img loading="lazy" decoding="async" :src="imagenOptimizada(tienda.bannerUrl || tienda.logoUrl, 700) || placeholderBanner" :alt="tienda.nombreTienda" @error="onImgError" />
       <span
-        v-if="estaAbierta(tienda.tiendaId) !== undefined"
+        v-if="abierta !== undefined"
         class="insignia"
-        :class="estaAbierta(tienda.tiendaId) ? 'abierta' : 'cerrada'"
-        :data-testid="estaAbierta(tienda.tiendaId) ? 'insignia-abierta' : 'insignia-cerrada'"
-        :title="estaAbierta(tienda.tiendaId) ? 'Abierta ahora' : aperturaDe(tienda.tiendaId) || 'Cerrada por ahora'"
-      >{{ estaAbierta(tienda.tiendaId) ? 'Abierta' : 'Cerrada' }}</span>
+        :class="abierta ? 'abierta' : 'cerrada'"
+        :data-testid="abierta ? 'insignia-abierta' : 'insignia-cerrada'"
+      >{{ abierta ? 'Abierta' : 'Cerrada' }}<template v-if="!abierta && apertura"> · {{ apertura }}</template></span>
       <img v-if="tienda.logoUrl" class="logo" decoding="async" :src="imagenOptimizada(tienda.logoUrl, 160)" alt="" @error="onLogoError" />
     </div>
 
@@ -44,6 +43,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import { imagenOptimizada } from "@/utils/imagenOptimizada";
 import { vendeProductos, ofreceServicios } from '@/modules/servicios/negocio';
 /**
@@ -57,13 +57,17 @@ import type { Tienda } from '@/composables/useTiendas';
 import { useTiendasFavoritas } from '@/db/composables/useTiendasFavoritas';
 import { useCalificaciones } from '@/composables/useCalificaciones';
 import { useHorarioTiendas } from '@/composables/useHorarioTienda';
+import { useRelojMinuto } from '@/composables/useRelojMinuto';
 import placeholderBanner from '@/assets/icons/default_articulo.png';
 
-withDefaults(defineProps<{ tienda: Tienda; detalle?: boolean }>(), { detalle: false });
+const props = withDefaults(defineProps<{ tienda: Tienda; detalle?: boolean }>(), { detalle: false });
 defineEmits<{ (e: 'abrir', tienda: Tienda): void }>();
 
 const { esFavorita, toggle } = useTiendasFavoritas();
 const { estaAbierta, aperturaDe } = useHorarioTiendas();
+const ahora = useRelojMinuto(); // un reloj compartido: la insignia se actualiza sola al abrir o cerrar la tienda
+const abierta = computed(() => estaAbierta(props.tienda.tiendaId, new Date(ahora.value)));
+const apertura = computed(() => (abierta.value === false ? aperturaDe(props.tienda.tiendaId, new Date(ahora.value)) : null));
 const { resumenDe } = useCalificaciones('tiendas');
 
 function onImgError(e: Event) {
@@ -115,6 +119,11 @@ function onLogoError(e: Event) {
   border-radius: 999px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
   pointer-events: none;
+  white-space: nowrap;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
 }
 .insignia.abierta {
   background: var(--ok-fondo);

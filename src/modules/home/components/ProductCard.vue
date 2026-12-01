@@ -96,7 +96,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed } from "vue";
+import { useRelojMinuto } from "@/composables/useRelojMinuto";
 import { useRouter } from "vue-router";
 import { resumenStock, fechaArticulo } from "@/composables/useArticulos";
 import { useHorarioTiendas } from "@/composables/useHorarioTienda";
@@ -116,22 +117,15 @@ const router = useRouter();
 const props = defineProps<{ producto: Producto }>();
 
 const DIAS_NUEVO = 7;
-const ahora = ref(Date.now());
-let timerAhora: ReturnType<typeof setInterval> | undefined;
-onMounted(() => {
-  ahora.value = Date.now();
-  timerAhora = setInterval(() => { ahora.value = Date.now(); }, 60_000);
-});
-onBeforeUnmount(() => clearInterval(timerAhora));
-
+const ahora = useRelojMinuto(); // un solo reloj compartido por todas las tarjetas
 const { estaCerrada, aperturaDe } = useHorarioTiendas();
 
 /** Hasta 2 insignias, en orden de prioridad: Cerrada > Por agotarse > Bajo pedido > Nuevo. */
 const insignias = computed(() => {
   const p = props.producto;
   const lista: Array<{ id: string; texto: string; titulo: string }> = [];
-  if (estaCerrada(p.tiendaId)) {
-    lista.push({ id: "cerrada", texto: "Cerrada", titulo: aperturaDe(p.tiendaId) || "Tienda cerrada por ahora" });
+  if (estaCerrada(p.tiendaId, new Date(ahora.value))) {
+    lista.push({ id: "cerrada", texto: "Cerrada", titulo: aperturaDe(p.tiendaId, new Date(ahora.value)) || "Tienda cerrada por ahora" });
   }
   if (!ventaPausada(p) && resumenStock(p).estado === "bajo") {
     lista.push({ id: "por-agotarse", texto: "Por agotarse", titulo: "Quedan pocas piezas" });
@@ -207,7 +201,6 @@ function onImgError(e: Event) {
   align-items: flex-start;
   gap: 4px;
   z-index: 4;
-  pointer-events: none;
 }
 .insignia {
   font-size: 0.65rem;
@@ -217,6 +210,10 @@ function onImgError(e: Event) {
   border-radius: 999px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis; /* en columnas angostas no llega a pisar el corazón */
+  box-sizing: border-box;
   background: var(--surface-2);
   color: var(--text);
 }
@@ -325,10 +322,6 @@ function onImgError(e: Event) {
 .tag.agotado {
   background: #fdecea;
   color: #c0392b;
-}
-.tag.por-pedido {
-  background: #eef2ff;
-  color: #3730a3;
 }
 .tag.sin-envio {
   background: #fff4e5;

@@ -14,5 +14,7 @@ export function elementoDeScroll(): HTMLElement {
 export const posicionDeScroll = (): number => elementoDeScroll().scrollTop;
 
 export function irAScroll(top: number, suave = false) {
-  elementoDeScroll().scrollTo({ top, left: 0, behavior: suave ? 'smooth' : 'auto' });
+  const el = elementoDeScroll();
+  if (typeof el.scrollTo === 'function') el.scrollTo({ top, left: 0, behavior: suave ? 'smooth' : 'auto' });
+  else el.scrollTop = top; // navegadores o entornos sin scrollTo
 }

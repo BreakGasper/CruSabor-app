@@ -110,12 +110,35 @@ describe('TiendaCard: Abierta / Cerrada', () => {
   it('cerrada muestra Cerrada', () => {
     __setHorarioPorTienda({ t1: CERRADA });
     const w = montarTienda();
-    expect(w.find('[data-testid="insignia-cerrada"]').text()).toBe('Cerrada');
+    expect(w.find('[data-testid="insignia-cerrada"]').text()).toContain('Cerrada');
     expect(w.find('[data-testid="insignia-abierta"]').exists()).toBe(false);
   });
 
   it('sin datos de horario no muestra nada', () => {
     const w = montarTienda();
     expect(w.find('.insignia').exists()).toBe(false);
+  });
+});
+
+describe('el paso del tiempo actualiza las insignias', () => {
+  it('Cerrada aparece sola cuando la tienda cierra con la tarjeta abierta (sin fecha de producto)', async () => {
+    const { vi } = await import('vitest');
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-06-15T18:00:00Z')); // lunes 12:00 en México
+      const dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+      const horario: any = {};
+      dias.forEach((d) => (horario[d] = { inicio: '09:00', fin: '14:00' }));
+      __setHorarioPorTienda({ 'tienda-A': horario });
+      const w = mount(ProductCard, { props: { producto: { ...producto(), fecha_hora: undefined } as any }, global: { stubs: { FontAwesomeIcon: true, StarRating: true } } });
+      await fp();
+      expect(w.find('[data-testid="insignia-cerrada"]').exists()).toBe(false);
+      vi.setSystemTime(new Date('2026-06-15T21:00:00Z')); // 15:00: ya cerró
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(w.find('[data-testid="insignia-cerrada"]').exists()).toBe(true);
+      w.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
