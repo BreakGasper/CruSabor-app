@@ -7,7 +7,14 @@
   -->
   <Teleport to="body">
     <Transition name="menu-tienda">
-      <div v-if="abierto" class="mt-overlay" @click.self="$emit('cerrar')" @keydown.escape="$emit('cerrar')">
+      <div
+        v-if="abierto"
+        class="mt-overlay"
+        @click.self="$emit('cerrar')"
+        @keydown.escape="$emit('cerrar')"
+        @touchstart.passive="empezarDeslizar"
+        @touchend.passive="terminarDeslizar"
+      >
         <aside class="mt-panel" role="dialog" aria-modal="true" aria-label="Menú de la tienda">
           <header class="mt-head">
             <img v-if="logoUrl" :src="logoUrl" alt="" class="mt-logo" />
@@ -139,6 +146,23 @@ const props = defineProps<{
   actualId?: string;
 }>();
 const emit = defineEmits<{ cerrar: []; accion: [accion: AccionMenuTienda]; cambiada: [id: string] }>();
+
+/* Deslizar el menú hacia la izquierda lo oculta (sobre el panel o sobre el fondo oscuro) */
+let inicio: { x: number; y: number } | null = null;
+function empezarDeslizar(ev: TouchEvent) {
+  const t = ev.touches[0];
+  inicio = t ? { x: t.clientX, y: t.clientY } : null;
+}
+function terminarDeslizar(ev: TouchEvent) {
+  const t = ev.changedTouches[0];
+  const i = inicio;
+  inicio = null;
+  if (!i || !t) return;
+  const dx = t.clientX - i.x;
+  const dy = t.clientY - i.y;
+  if (dx <= -60 && Math.abs(dx) > Math.abs(dy) * 1.5) emit('cerrar');
+}
+
 
 const router = useRouter();
 const cuenta = computed(() => props.cuenta ?? []);
