@@ -303,7 +303,7 @@ describe('"Crear promoción" en el menú de la tienda', () => {
 
   // El menú es un panel (MenuTienda.vue) que se teleporta a <body>: se abre con el botón ☰
   const etiquetas = async (w: any) => {
-    await w.find('.menu-toggle').trigger('click');
+    await w.find('[data-testid="pestana-menu"]').trigger('click');
     await flushPromises();
     return [...document.body.querySelectorAll('.mt-opcion')].map((e) => (e.querySelector('span:not(.mt-icono)')?.textContent || '').trim());
   };

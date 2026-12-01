@@ -5,10 +5,13 @@
     <div class="store-card">
       <!-- Banner / Galería principal -->
       <div class="store-banner">
-        <div class="back-btn" v-if="!esDuenoTienda">
-          <!-- volverOInicio, no back(): este perfil suele abrirse desde un enlace compartido -->
-          <arrow-back @click="volver()" />
-        </div>
+        <!-- Visitante: botón de regresar fijo arriba (en <body>, para que ningún contenedor lo recorte ni lo mueva). La tienda con sesión no lo ve -->
+        <Teleport to="body">
+          <div v-if="!esDuenoTienda" class="back-btn" data-testid="volver-perfil">
+            <!-- volverOInicio, no back(): este perfil suele abrirse desde un enlace compartido -->
+            <arrow-back @click="volver()" />
+          </div>
+        </Teleport>
         <!-- Dueña o dueño: campana con pedidos por atender y alertas de stock -->
         <CampanaTienda v-if="esDuenoTienda && store.tiendaId" class="campana-tienda" :tienda-id="store.tiendaId" />
         <button
@@ -420,12 +423,8 @@
     />
 
     <!-- Menú: botón ☰ y panel lateral (MenuTienda.vue) -->
-    <button v-show="!menuLejos" type="button" class="menu-toggle" :class="{ 'bajo-volver': !esDuenoTienda }" aria-label="Abrir menú" :aria-expanded="menuOpen" @click="toggleMenu">
-      ☰
-      <span v-if="!esDuenoTienda && totalEnCarrito > 0" class="cart-badge">{{ totalEnCarrito }}</span>
-    </button>
-    <!-- Al bajar, el ☰ se pierde arriba: aparece esta pestaña en el borde izquierdo (tocar o deslizar a la derecha) -->
-    <PestanaMenuLateral :visible="menuLejos && !menuOpen" @abrir="menuOpen = true" />
+    <!-- El menú se abre desde esta pestaña del borde izquierdo (tocarla o deslizarla a la derecha) -->
+    <PestanaMenuLateral :visible="!menuOpen" :insignia="esDuenoTienda ? 0 : totalEnCarrito" @abrir="menuOpen = true" />
     <MenuTienda
       :abierto="menuOpen"
       :es-dueno="esDuenoTienda"
@@ -444,12 +443,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useTiendas, type Tienda } from '@/composables/useTiendas';
 import { leerSesionTienda } from '@/composables/cuentaTienda';
 import PestanaMenuLateral from '@/components/PestanaMenuLateral.vue';
-import { elementoDeScroll, posicionDeScroll } from '@/utils/scrollPantalla';
 import MenuTienda, { type AccionMenuTienda } from '../components/MenuTienda.vue';
 import cashIcon from '@/assets/icons/money.png';
 import cardIcon from '@/assets/icons/card.png';
@@ -771,12 +769,6 @@ async function loadStore() {
 const menuOpen = ref(false);
 
 /* ---------- Mis tiendas: varias tiendas con el mismo celular (en el menú) ---------- */
-/** true cuando ya se bajó lo suficiente como para que el ☰ quede fuera de la mano */
-const menuLejos = ref(false);
-const alDesplazar = () => (menuLejos.value = posicionDeScroll() > 160);
-onMounted(() => elementoDeScroll().addEventListener('scroll', alDesplazar, { passive: true }));
-onBeforeUnmount(() => elementoDeScroll().removeEventListener('scroll', alDesplazar));
-
 const cuentaTiendas = ref(leerSesionTienda()?.cuenta ?? []);
 /** La sesión ya apunta a la otra tienda: se recarga el perfil completo con sus datos */
 function alCambiarTienda() {
