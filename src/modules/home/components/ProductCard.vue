@@ -141,20 +141,22 @@ function onImgError(e: Event) {
 
 .img-container {
   position: relative;
-  background: var(--surface-2);
+  padding: 8px 8px 0; /* la foto queda separada del borde para que se vean sus cuatro esquinas redondeadas */
 }
 .card img {
   width: 100%;
   height: 160px;
   object-fit: cover;
   display: block;
+  border-radius: 12px;
+  background: var(--surface-2);
 }
 
 /* ❤️ Corazón */
 .heart-icon {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 16px;
+  right: 16px;
   width: 30px;
   height: 30px;
   padding: 0;
