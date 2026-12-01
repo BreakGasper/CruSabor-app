@@ -190,6 +190,8 @@ export interface UseArticulosOpciones {
 export function useArticulos(opciones: UseArticulosOpciones = {}) {
   const crudos: Ref<Producto[]> = vueRef([]);
   const loading: Ref<boolean> = vueRef(true);
+  /** true cuando ya llegó el catálogo completo (con `rapido`, `loading` baja antes, con solo la primera tanda) */
+  const catalogoCompleto: Ref<boolean> = vueRef(false);
   const { noPuedeVender, soloServicios, nombreDe } = useEstadoTiendas();
   // Cuando se cargan los artículos de una sola tienda (panel de la tienda) no se filtra
   const filtrarPorTienda = vueRef(!opciones.incluirTiendasInactivas);
@@ -230,6 +232,7 @@ export function useArticulos(opciones: UseArticulosOpciones = {}) {
       articulosRef,
       (snapshot) => {
         completo = true;
+        catalogoCompleto.value = true;
         const data = snapshot.val();
         if (!data) {
           crudos.value = [];
@@ -251,6 +254,7 @@ export function useArticulos(opciones: UseArticulosOpciones = {}) {
       (error) => {
         console.error("❌ Error leyendo articulos:", error);
         loading.value = false;
+        catalogoCompleto.value = true; // no dejar la pantalla "buscando" para siempre
       }
     );
   });
@@ -279,6 +283,7 @@ export function useArticulos(opciones: UseArticulosOpciones = {}) {
 
   function cargarArticulosPorTienda(tiendaId: string) {
     loading.value = true;
+    catalogoCompleto.value = false;
     filtrarPorTienda.value = false; // la tienda ve sus artículos aunque no pueda vender
     const articulosRef = dbRef(db, "articulos");
 
@@ -305,14 +310,16 @@ export function useArticulos(opciones: UseArticulosOpciones = {}) {
 
         crudos.value = result;
         loading.value = false;
+        catalogoCompleto.value = true;
       },
       (error) => {
         console.error("❌ Error leyendo artículos por tienda:", error);
         loading.value = false;
+        catalogoCompleto.value = true;
       }
     );
   }
 
-  return { articulos, loading, crearArticulo, cargarArticulosPorTienda };
+  return { articulos, loading, catalogoCompleto, crearArticulo, cargarArticulosPorTienda };
 }
 

@@ -22,6 +22,7 @@ describe('useArticulos con carga rápida', () => {
     // ya con el catálogo completo (el mock responde al instante), pisa a la tanda rápida
     expect(result.articulos.value).toHaveLength(100);
     expect(result.loading.value).toBe(false);
+    expect(result.catalogoCompleto.value).toBe(true);
     unmount();
   });
 
@@ -85,6 +86,23 @@ describe('Portada: productos por tandas', () => {
     expect(tarjetas()).toBeGreaterThan(0);
     w.unmount();
     delete (globalThis as any).IntersectionObserver;
+  });
+
+  it('la búsqueda tolera errores de escritura y muestra estado sin resultados', async () => {
+    const { shallowMount, flushPromises } = await import('@vue/test-utils');
+    const { default: Home } = await import('@/modules/home/views/Home.vue');
+    const w = shallowMount(Home);
+    await flushPromises();
+    await flushPromises();
+    await w.find('#buscar-productos').setValue('Articulo 9');
+    await flushPromises();
+    expect(w.findAll('product-card-stub').length).toBeGreaterThan(0);
+    expect(w.find('[data-testid="sin-resultados"]').exists()).toBe(false);
+    await w.find('#buscar-productos').setValue('zxqwvk');
+    await flushPromises();
+    expect(w.findAll('product-card-stub').length).toBe(0);
+    expect(w.find('[data-testid="sin-resultados"]').exists()).toBe(true);
+    w.unmount();
   });
 
   it('sin soporte de IntersectionObserver se pintan todos (nunca se queda a medias)', async () => {
