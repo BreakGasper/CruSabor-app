@@ -104,3 +104,82 @@ export async function abrirDialogoSorteo(s: Sorteo, opciones: OpcionesDialogo): 
   });
   return true;
 }
+
+/* ------------------------------------------------------------------ */
+/* Para la tienda patrocinadora: ver sus códigos y compartirlos        */
+/* ------------------------------------------------------------------ */
+
+/** Texto para mandar por WhatsApp, redes, etc. */
+export function textoCompartirCodigo(s: Pick<Sorteo, 'titulo' | 'premio'>, nombreTienda: string, codigo: string, sitio: string): string {
+  return [
+    `🎁 ¡Participa en el sorteo "${s.titulo}"!`,
+    s.premio ? `🏆 Premio: ${s.premio}` : '',
+    `Mi código de ${nombreTienda}: ${codigo}`,
+    `Entra a ${sitio}, toca el banner del sorteo y escribe el código.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function copiarTexto(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function compartirTexto(texto: string): Promise<void> {
+  const nav = navigator as Navigator & { share?: (d: { text: string }) => Promise<void> };
+  if (nav.share) {
+    try {
+      await nav.share({ text: texto });
+      return;
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return; // la persona canceló
+    }
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+}
+
+/** La tienda patrocinadora ve sus códigos del sorteo y los copia o comparte para que más personas entren */
+export async function abrirCodigosTienda(s: Sorteo, tiendaId: string, sitio: string = window.location.origin): Promise<void> {
+  const codigos = s.codigos.filter((c) => c.tiendaId === tiendaId);
+  const filas = codigos
+    .map((c, i) => {
+      const limite = c.limite > 0 ? `${c.usos}/${c.limite} usos` : `${c.usos} usos`;
+      return `<div class="cod-fila" style="display:flex;align-items:center;gap:6px;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(128,128,128,.25)">
+        <div style="text-align:left"><b style="font-size:1.05rem;letter-spacing:.5px">${esc(c.codigo)}</b>
+        <div style="font-size:.78rem;opacity:.75">${esc(limite)}${c.activo ? '' : ' · desactivado'}</div></div>
+        <div style="display:flex;gap:6px">
+          <button type="button" data-copiar="${i}" class="swal2-styled" style="margin:0;padding:6px 10px;background:#64748b">Copiar</button>
+          <button type="button" data-compartir="${i}" class="swal2-styled" style="margin:0;padding:6px 10px;background:#16a34a">Compartir</button>
+        </div></div>`;
+    })
+    .join('');
+  await Swal.fire({
+    title: s.titulo,
+    html: `${resumen(s)}<p style="margin:12px 0 4px;font-weight:600">Tus códigos para este sorteo</p>${
+      filas || '<p style="opacity:.8">Tu tienda aún no tiene códigos en este sorteo.</p>'
+    }`,
+    confirmButtonText: 'Cerrar',
+    confirmButtonColor: COLOR,
+    didOpen: (el) => {
+      el.addEventListener('click', async (ev) => {
+        const b = (ev.target as HTMLElement).closest('button[data-copiar],button[data-compartir]') as HTMLElement | null;
+        if (!b) return;
+        const c = codigos[Number(b.dataset.copiar ?? b.dataset.compartir)];
+        if (!c) return;
+        const texto = textoCompartirCodigo(s, c.nombreTienda, c.codigo, sitio);
+        if (b.dataset.copiar !== undefined) {
+          const ok = await copiarTexto(texto);
+          b.textContent = ok ? '¡Copiado!' : 'No se pudo';
+          setTimeout(() => (b.textContent = 'Copiar'), 1500);
+        } else {
+          await compartirTexto(texto);
+        }
+      });
+    },
+  });
+}

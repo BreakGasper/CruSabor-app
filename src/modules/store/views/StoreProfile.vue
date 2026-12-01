@@ -1,7 +1,7 @@
 <template>
   <div class="store-detail-container" v-if="store">
     <!-- Botón flotante del sorteo (solo si esta tienda lo patrocina) -->
-    <BotonSorteoTienda v-if="store.tiendaId" :tienda-id="store.tiendaId" />
+    <BotonSorteoTienda v-if="store.tiendaId" :tienda-id="store.tiendaId" :es-dueno="esDuenoTienda" />
     <div class="store-card">
       <!-- Banner / Galería principal -->
       <div class="store-banner">
@@ -420,10 +420,12 @@
     />
 
     <!-- Menú: botón ☰ y panel lateral (MenuTienda.vue) -->
-    <button type="button" class="menu-toggle" :class="{ 'bajo-volver': !esDuenoTienda }" aria-label="Abrir menú" :aria-expanded="menuOpen" @click="toggleMenu">
+    <button v-show="!menuLejos" type="button" class="menu-toggle" :class="{ 'bajo-volver': !esDuenoTienda }" aria-label="Abrir menú" :aria-expanded="menuOpen" @click="toggleMenu">
       ☰
       <span v-if="!esDuenoTienda && totalEnCarrito > 0" class="cart-badge">{{ totalEnCarrito }}</span>
     </button>
+    <!-- Al bajar, el ☰ se pierde arriba: aparece esta pestaña en el borde izquierdo (tocar o deslizar a la derecha) -->
+    <PestanaMenuLateral :visible="menuLejos && !menuOpen" @abrir="menuOpen = true" />
     <MenuTienda
       :abierto="menuOpen"
       :es-dueno="esDuenoTienda"
@@ -442,10 +444,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useTiendas, type Tienda } from '@/composables/useTiendas';
 import { leerSesionTienda } from '@/composables/cuentaTienda';
+import PestanaMenuLateral from '@/components/PestanaMenuLateral.vue';
+import { elementoDeScroll, posicionDeScroll } from '@/utils/scrollPantalla';
 import MenuTienda, { type AccionMenuTienda } from '../components/MenuTienda.vue';
 import cashIcon from '@/assets/icons/money.png';
 import cardIcon from '@/assets/icons/card.png';
@@ -767,6 +771,12 @@ async function loadStore() {
 const menuOpen = ref(false);
 
 /* ---------- Mis tiendas: varias tiendas con el mismo celular (en el menú) ---------- */
+/** true cuando ya se bajó lo suficiente como para que el ☰ quede fuera de la mano */
+const menuLejos = ref(false);
+const alDesplazar = () => (menuLejos.value = posicionDeScroll() > 160);
+onMounted(() => elementoDeScroll().addEventListener('scroll', alDesplazar, { passive: true }));
+onBeforeUnmount(() => elementoDeScroll().removeEventListener('scroll', alDesplazar));
+
 const cuentaTiendas = ref(leerSesionTienda()?.cuenta ?? []);
 /** La sesión ya apunta a la otra tienda: se recarga el perfil completo con sus datos */
 function alCambiarTienda() {
@@ -1067,10 +1077,10 @@ body {
 }
 
 .campana-tienda {
-  position: absolute;
-  top: 12px;
+  position: fixed; /* fija arriba a la derecha, como el ☰ a la izquierda */
+  top: max(12px, env(safe-area-inset-top));
   right: 12px;
-  z-index: 12;
+  z-index: 999;
 }
 
 .store-category {

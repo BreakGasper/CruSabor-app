@@ -5,7 +5,7 @@ import homeRoutes from "../modules/home";
 import aboutRoutes from "../modules/about";
 import studioRoutes from '@/modules/studio/studioRoutes'
 import serviciosRoutes from '@/modules/servicios/serviciosRoutes'
-import { guardSesion } from './guardSesion'
+import { guardSesion, atrasBloqueado } from './guardSesion'
 import { comportamientoDeScroll, guardarPosicion } from './scroll'
 
 const routes = [...homeRoutes, ...aboutRoutes, ...storeRoutes, ...studioRoutes, ...serviciosRoutes, ...adminRoutes];
@@ -22,6 +22,16 @@ router.beforeEach((to) => {
   return destino === true ? true : destino;
 });
 
+// «Atrás» del teléfono: se anota para que el guard sepa que no fue un botón de la app
+let navegacionPorAtras = false;
+router.options.history.listen((_to, _from, info) => {
+  navegacionPorAtras = info.type === 'pop';
+});
+router.beforeEach((to, from) => {
+  const atras = navegacionPorAtras;
+  navegacionPorAtras = false;
+  return atrasBloqueado(to, from, atras) ? false : true;
+});
 router.beforeEach(guardSesion);
 // Antes de salir se anota hasta dónde se había bajado (para «Atrás»)
 router.beforeEach((_to, from) => {

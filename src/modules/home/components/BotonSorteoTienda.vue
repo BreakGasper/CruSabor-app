@@ -1,6 +1,6 @@
 <template>
   <!-- Botón flotante en las tiendas que patrocinan un sorteo abierto o por empezar -->
-  <button v-if="sorteo" type="button" class="boton-sorteo" data-testid="boton-sorteo" aria-label="Participar en el sorteo" @click="abrir">
+  <button v-if="sorteo" type="button" class="boton-sorteo" data-testid="boton-sorteo" aria-label="Sorteo" @click="abrir">
     <span class="icono" aria-hidden="true">🎁</span>
     <span class="texto">Sorteo</span>
   </button>
@@ -10,9 +10,9 @@
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useSorteos, sorteosVisibles, estadoSorteo, patrocinaTienda } from '@/composables/useSorteos';
-import { abrirDialogoSorteo } from '@/composables/dialogoSorteo';
+import { abrirDialogoSorteo, abrirCodigosTienda } from '@/composables/dialogoSorteo';
 
-const props = defineProps<{ tiendaId?: string }>();
+const props = defineProps<{ tiendaId?: string; esDueno?: boolean }>();
 const router = useRouter();
 const { sorteos } = useSorteos();
 
@@ -26,7 +26,13 @@ const sorteo = computed(
 
 /** Al tocar el botón se abre el diálogo para escribir el código */
 function abrir() {
-  if (sorteo.value) void abrirDialogoSorteo(sorteo.value, { irALogin: () => router.push({ path: '/login', query: { redirect: router.currentRoute?.value?.fullPath ?? '/' } }) });
+  if (!sorteo.value) return;
+  // La tienda patrocinadora no participa: ve sus códigos para compartirlos
+  if (props.esDueno && props.tiendaId) {
+    void abrirCodigosTienda(sorteo.value, props.tiendaId);
+    return;
+  }
+  void abrirDialogoSorteo(sorteo.value, { irALogin: () => router.push({ path: '/login', query: { redirect: router.currentRoute?.value?.fullPath ?? '/' } }) });
 }
 </script>
 
