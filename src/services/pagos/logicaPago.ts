@@ -50,20 +50,42 @@ export function calcularVigencia(vigenteActual: unknown, plan: Plan, hoyYMD: str
   return { desde, hasta: sumarMeses(desde, (plan === 'anual' ? 12 : 1) + Math.max(0, mesesExtra)) };
 }
 
-/** Meses gratis por pagar la primera membresía con la prueba aún vigente (igual que useMembresia.ts en la app) */
-export const MESES_BONO_PRIMER_PAGO = 1;
-export function mesesBonoPrimerPago(tienda: any, hoyYMD: string): number {
-  const m = tienda?.membresia;
-  if (m?.plan !== 'prueba' || m?.ultimoPago) return 0;
-  if ((tienda?.estatus ?? 'activa') !== 'activa') return 0;
-  return esYMD(m?.vigenteHasta) && m.vigenteHasta >= hoyYMD ? MESES_BONO_PRIMER_PAGO : 0;
-}
-
 /** Precio configurado para un plan (0 si no hay) */
 export function precioPlan(config: any, plan: Plan): number {
   const v = plan === 'anual' ? config?.membresia?.precioAnual : config?.membresia?.precioMensual;
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * La tienda nunca ha pagado: sin membresia.ultimoPago y sin nodos en pagosMembresia.
+ * (Espejo de esPrimerPagoMembresia en src/composables/useConfiguracion.ts; el cliente no puede importar este archivo por node:crypto.)
+ */
+export function esPrimerPagoMembresia(tienda: any): boolean {
+  if (tienda?.membresia?.ultimoPago) return false;
+  const p = tienda?.pagosMembresia;
+  return !(p && typeof p === 'object' && Object.keys(p).length > 0);
+}
+
+/** Precio promocional del primer pago mensual (0 = promoción desactivada; default 99 si no está configurado) */
+export function precioPrimerPagoConfig(config: any): number {
+  const v = config?.membresia?.precioPrimerPago;
+  if (v === undefined || v === null || v === '') return 99;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Promo válida solo si precioMensual > 0 y 0 < precioPrimerPago < precioMensual */
+export function promoPrimerPagoValida(config: any): boolean {
+  const mensual = precioPlan(config, 'mensual');
+  const promo = precioPrimerPagoConfig(config);
+  return mensual > 0 && promo > 0 && promo < mensual;
+}
+
+/** Monto a cobrar: primer pago mensual con promoción válida → precioPrimerPago; si no, precioPlan */
+export function precioParaTienda(config: any, plan: Plan, primerPago: boolean): number {
+  if (primerPago && plan === 'mensual' && promoPrimerPagoValida(config)) return precioPrimerPagoConfig(config);
+  return precioPlan(config, plan);
 }
 
 export const esPlan = (p: unknown): p is Plan => typeof p === 'string' && (PLANES as readonly string[]).includes(p);
@@ -140,8 +162,7 @@ export function cambiosParaPagoAprobado(d: {
   const ahoraISO = ahora.toISOString();
   const hoy = aYMD(ahora);
   const plan = intento.plan;
-  const bono = mesesBonoPrimerPago(tienda, hoy);
-  const { desde, hasta } = calcularVigencia(tienda?.membresia?.vigenteHasta, plan, hoy, bono);
+  const { desde, hasta } = calcularVigencia(tienda?.membresia?.vigenteHasta, plan, hoy);
   const monto = Number(mpPago.transaction_amount ?? intento.monto) || 0;
   const referencia = String(mpPago.id);
 
@@ -154,7 +175,6 @@ export function cambiosParaPagoAprobado(d: {
     vigenteDesde: desde,
     vigenteHasta: hasta,
     registradoPor: ACTOR_MP,
-    ...(bono > 0 ? { mesesGratis: bono } : {}),
   };
 
   const cambios: Record<string, any> = {

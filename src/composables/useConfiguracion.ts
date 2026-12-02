@@ -11,7 +11,9 @@ import { FESTIVAS_DEFAULT, normalizarFestivas, type ConfigFestivas } from '@/com
  * Configuración del sistema, en `configuracion/`. La escribe el administrador
  * y la lee toda la app en vivo. Cualquier campo ausente toma el valor por defecto.
  *
- *   configuracion/membresia      { precioMensual, precioAnual, diasGracia }
+ *   configuracion/membresia      { precioMensual, precioAnual, precioPrimerPago, diasGracia }
+ *                                (precioPrimerPago: promoción del primer pago del plan mensual; 0 = sin promoción, default 99)
+ *   configuracion/pagos          { modo, linkMensual, linkAnual, linkPrimerPago, instrucciones }
  *   configuracion/registro       { tiendasAbierto, mensajeCerrado }
  *   configuracion/promociones    { habilitadas }
  *   configuracion/mantenimiento  { activo, mensaje }
@@ -24,6 +26,8 @@ export interface Configuracion {
   membresia: {
     precioMensual: number;
     precioAnual: number;
+    /** Precio del PRIMER pago del plan mensual (promoción). 0 = sin promoción */
+    precioPrimerPago: number;
     /** Días extra después de `vigenteHasta` antes de bloquear la venta */
     diasGracia: number;
   };
@@ -54,6 +58,8 @@ export interface Configuracion {
     /** Links de pago creados en el panel de Mercado Pago (uno por plan). Vacío = plan sin pago en línea */
     linkMensual: string;
     linkAnual: string;
+    /** Link por el monto del primer pago (modo links). Vacío = se usa el link mensual normal y el precio normal */
+    linkPrimerPago: string;
     /** Texto que ve la tienda después de pagar (a dónde mandar el comprobante, etc.) */
     instrucciones: string;
   };
@@ -83,7 +89,7 @@ export interface Configuracion {
 }
 
 export const CONFIG_DEFAULT: Configuracion = {
-  membresia: { precioMensual: 0, precioAnual: 0, diasGracia: 0 },
+  membresia: { precioMensual: 0, precioAnual: 0, precioPrimerPago: 99, diasGracia: 0 },
   registro: {
     tiendasAbierto: true,
     mensajeCerrado: 'Por el momento no estamos aceptando nuevas tiendas. Vuelve a intentarlo más adelante.',
@@ -98,6 +104,7 @@ export const CONFIG_DEFAULT: Configuracion = {
     modo: 'links',
     linkMensual: '',
     linkAnual: '',
+    linkPrimerPago: '',
     instrucciones:
       'Cuando termines el pago, pulsa "Ya pagué" y escribe el número de operación. El administrador confirmará el pago y activará tu membresía.',
   },
@@ -141,6 +148,7 @@ export function normalizarConfiguracion(data: any): Configuracion {
     membresia: {
       precioMensual: Math.max(0, num(data?.membresia?.precioMensual, d.membresia.precioMensual)),
       precioAnual: Math.max(0, num(data?.membresia?.precioAnual, d.membresia.precioAnual)),
+      precioPrimerPago: Math.max(0, num(data?.membresia?.precioPrimerPago, d.membresia.precioPrimerPago)),
       diasGracia: Math.max(0, Math.trunc(num(data?.membresia?.diasGracia, d.membresia.diasGracia))),
     },
     registro: {
@@ -162,6 +170,7 @@ export function normalizarConfiguracion(data: any): Configuracion {
       modo: data?.pagos?.modo === 'automatico' ? 'automatico' : 'links',
       linkMensual: esUrl(str(data?.pagos?.linkMensual, '').trim()) ? str(data?.pagos?.linkMensual, '').trim() : '',
       linkAnual: esUrl(str(data?.pagos?.linkAnual, '').trim()) ? str(data?.pagos?.linkAnual, '').trim() : '',
+      linkPrimerPago: /^https:\/\/\S+$/i.test(str(data?.pagos?.linkPrimerPago, '').trim()) ? str(data?.pagos?.linkPrimerPago, '').trim() : '',
       instrucciones: str(data?.pagos?.instrucciones, d.pagos.instrucciones) || d.pagos.instrucciones,
     },
     apariencia: normalizarApariencia(data?.apariencia),
@@ -332,6 +341,28 @@ export function enMantenimientoPara(config: Configuracion, path: string): boolea
 /** Precio sugerido de membresía según el plan (0 si no está configurado) */
 export function precioPlan(config: Configuracion, plan: 'mensual' | 'anual'): number {
   return plan === 'anual' ? config.membresia.precioAnual : config.membresia.precioMensual;
+}
+
+/**
+ * La tienda nunca ha pagado: sin membresia.ultimoPago y sin nodos en pagosMembresia (si el objeto los trae).
+ * Espejo de src/services/pagos/logicaPago.ts (el servidor no puede importar este archivo por Firebase).
+ */
+export function esPrimerPagoMembresia(tienda: any): boolean {
+  if (tienda?.membresia?.ultimoPago) return false;
+  const p = tienda?.pagosMembresia;
+  return !(p && typeof p === 'object' && Object.keys(p).length > 0);
+}
+
+/** ¿Promoción de primer pago válida? (precioMensual > 0 y 0 < precioPrimerPago < precioMensual) */
+export const promoPrimerPagoActiva = (config: Configuracion) =>
+  config.membresia.precioMensual > 0 &&
+  config.membresia.precioPrimerPago > 0 &&
+  config.membresia.precioPrimerPago < config.membresia.precioMensual;
+
+/** Monto a cobrar: primer pago mensual con promoción activa → precioPrimerPago; si no, precioPlan */
+export function precioParaTienda(config: Configuracion, plan: 'mensual' | 'anual', primerPago: boolean): number {
+  if (primerPago && plan === 'mensual' && promoPrimerPagoActiva(config)) return config.membresia.precioPrimerPago;
+  return precioPlan(config, plan);
 }
 
 export function useConfiguracion() {

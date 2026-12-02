@@ -2,6 +2,7 @@
  * Endpoints del pago automático de membresías con Mercado Pago (Checkout Pro).
  *
  *   POST /pagos/membresia/crear     { tiendaId, plan }  → { url, intentoId, monto, plan }
+ *                                   (monto: primer pago mensual = configuracion/membresia/precioPrimerPago; si no, precio del plan)
  *   POST /pagos/membresia/webhook   notificaciones de Mercado Pago (evento "payment")
  *   GET  /pagos/membresia/estado    → { activo, motivo } para saber si el pago en línea está listo
  *
@@ -19,6 +20,8 @@ import {
   PLAN_LABEL,
   esPlan,
   precioPlan,
+  precioParaTienda,
+  esPrimerPagoMembresia,
   crearExternalReference,
   parseExternalReference,
   validarFirmaMercadoPago,
@@ -80,10 +83,32 @@ export function crearRouterPagos(op: OpcionesRouter = {}) {
         res.status(403).json({ error: 'El pago automático está desactivado en la configuración' });
         return;
       }
-      const monto = precioPlan(config, plan);
+      // El monto sale SOLO del servidor: historial real de la tienda en el RTDB + configuración (nunca del cliente)
+      const pagosPrevios = await a.leer(`tiendas/${tiendaId}/pagosMembresia`);
+      const primerPago = esPrimerPagoMembresia({ ...tienda, pagosMembresia: pagosPrevios });
+      const monto = precioParaTienda(config, plan, primerPago);
+      const promo = primerPago && plan === 'mensual' && monto !== precioPlan(config, plan);
       if (!monto) {
         res.status(409).json({ error: `No hay precio configurado para el plan ${plan}` });
         return;
+      }
+
+      // Doble cobro: si ya hay un intento de primer pago pendiente y reciente, se reusa su link
+      if (promo) {
+        const intentos = (await a.leer('pagosMercadoPago')) || {};
+        const limite = ahora().getTime() - 30 * 60_000;
+        const previo = Object.entries<any>(intentos).find(
+          ([, i]) =>
+            i?.tiendaId === tiendaId &&
+            i.primerPago === true &&
+            i.estado === 'pendiente' &&
+            i.url &&
+            new Date(i.creadoEn).getTime() >= limite,
+        );
+        if (previo) {
+          res.json({ intentoId: previo[0], url: previo[1].url, sandboxUrl: previo[1].sandboxUrl, monto: Number(previo[1].monto) || monto, plan, reutilizado: true });
+          return;
+        }
       }
 
       const intentoId = a.nuevoId('pagosMercadoPago');
@@ -115,8 +140,11 @@ export function crearRouterPagos(op: OpcionesRouter = {}) {
           nombreTienda: tienda.nombreTienda || '',
           plan,
           monto,
+          ...(promo ? { primerPago: true } : {}),
           estado: 'pendiente',
           preferenceId: pref.id,
+          url: pref.url,
+          ...(pref.sandboxUrl ? { sandboxUrl: pref.sandboxUrl } : {}),
           externalReference,
           creadoEn: ahora().toISOString(),
         },
@@ -203,6 +231,14 @@ export function crearRouterPagos(op: OpcionesRouter = {}) {
         return;
       }
 
+      // Intento con precio de primer pago, pero la tienda ya pagó entre tanto: se aplica la vigencia normal
+      // (el cliente pagó, no se queda sin servicio) y se deja una alerta para que el admin revise/reembolse.
+      let repetido = false;
+      if (intento.primerPago) {
+        const pagosPrevios = await a.leer(`tiendas/${ref.tiendaId}/pagosMembresia`);
+        repetido = !esPrimerPagoMembresia({ ...tienda, pagosMembresia: pagosPrevios });
+      }
+
       const { cambios, pago: registrado } = cambiosParaPagoAprobado({
         tiendaId: ref.tiendaId,
         tienda,
@@ -213,6 +249,16 @@ export function crearRouterPagos(op: OpcionesRouter = {}) {
         pagoId: a.nuevoId(`tiendas/${ref.tiendaId}/pagosMembresia`),
         historialId: a.nuevoId(`tiendas/${ref.tiendaId}/historialEstatus`),
       });
+      if (repetido) {
+        cambios[`pagosMercadoPago/${ref.intentoId}/primerPagoRepetido`] = true;
+        cambios[`alertasPago/${a.nuevoId('alertasPago')}`] = {
+          tiendaId: ref.tiendaId,
+          intentoId: ref.intentoId,
+          fecha: ahora().toISOString(),
+          texto: `${tienda.nombreTienda || ref.tiendaId} pagó el primer pago promocional ($${Number(intento.monto) || 0}) cuando ya había pagado antes. Se extendió un mes; revisa si corresponde un reembolso.`,
+        };
+        log('Primer pago repetido: se aplicó la vigencia normal', { tiendaId: ref.tiendaId, intentoId: ref.intentoId });
+      }
       await a.actualizar(cambios);
       log('Pago de membresía aprobado', { tiendaId: ref.tiendaId, plan: ref.plan, vigenteHasta: registrado.vigenteHasta });
       res.status(200).json({ ok: true, vigenteHasta: registrado.vigenteHasta });

@@ -250,6 +250,8 @@ describe('pantalla AdminTiendas', () => {
   });
 
   it('el modal rechaza un monto vacío', async () => {
+    // Sin promoción ni precios configurados no hay monto sugerido (con la promoción por defecto sugeriría $99)
+    __setConfiguracion({ membresia: { precioPrimerPago: 0 } });
     const w = mount(AdminTiendas, { global: { stubs } });
     await flushPromises();
     await w.find('.fila[data-tienda="act"] .btn-pago').trigger('click');
@@ -258,5 +260,6 @@ describe('pantalla AdminTiendas', () => {
     await flushPromises();
     expect(w.find('.modal .error-text').text()).toMatch(/monto/);
     expect(pagosDe('act')).toHaveLength(0);
+    __setConfiguracion(null);
   });
 });
