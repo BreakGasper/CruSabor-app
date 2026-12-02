@@ -5,6 +5,7 @@ import { sessionAdmin } from '@/utils/sessionAdmin';
 import { setDiasGracia } from '@/composables/useMembresia';
 import { esPaleta, esHex, PALETA_DEFAULT, type Paleta, type PaletaPersonalizada } from '@/composables/usePaleta';
 import { normalizarTematica, type Tematica } from '@/composables/useTematicas';
+import { FESTIVAS_DEFAULT, normalizarFestivas, type ConfigFestivas } from '@/composables/festividades';
 
 /**
  * Configuración del sistema, en `configuracion/`. La escribe el administrador
@@ -15,7 +16,7 @@ import { normalizarTematica, type Tematica } from '@/composables/useTematicas';
  *   configuracion/promociones    { habilitadas }
  *   configuracion/mantenimiento  { activo, mensaje }
  *   configuracion/soporte        { whatsapp, email }
- *   configuracion/apariencia     { paleta, personalizadas/{id}, tematicas/{id} }  (Admin › Apariencia)
+ *   configuracion/apariencia     { paleta, personalizadas/{id}, tematicas/{id}, festivas }  (Admin › Apariencia)
  *   configuracion/actualizadoEn, actualizadoPor
  */
 
@@ -62,6 +63,8 @@ export interface Configuracion {
     personalizadas: Record<string, PaletaPersonalizada>;
     /** Decoraciones de temporada (ver useTematicas.ts) */
     tematicas: Record<string, Tematica>;
+    /** Festividades del calendario (ver festividades.ts) */
+    festivas: ConfigFestivas;
   };
   actualizadoEn?: string;
   actualizadoPor?: string;
@@ -98,7 +101,7 @@ export const CONFIG_DEFAULT: Configuracion = {
     instrucciones:
       'Cuando termines el pago, pulsa "Ya pagué" y escribe el número de operación. El administrador confirmará el pago y activará tu membresía.',
   },
-  apariencia: { paleta: PALETA_DEFAULT, personalizadas: {}, tematicas: {} },
+  apariencia: { paleta: PALETA_DEFAULT, personalizadas: {}, tematicas: {}, festivas: FESTIVAS_DEFAULT },
 };
 
 const esUrl = (s: string) => /^https?:\/\/\S+$/i.test(s);
@@ -127,6 +130,7 @@ function normalizarApariencia(a: any): Configuracion['apariencia'] {
     paleta: esPaleta(a?.paleta, personalizadas) ? a.paleta : PALETA_DEFAULT,
     personalizadas,
     tematicas,
+    festivas: normalizarFestivas(a?.festivas),
   };
 }
 
@@ -282,8 +286,42 @@ export function activarTematica(id: string | null) {
   const cambios: Record<string, unknown> = {};
   for (const tid of Object.keys(configuracion.value.apariencia.tematicas)) cambios[`tematicas/${tid}/activa`] = false;
   // Explícito: la temática puede ser recién creada y aún no estar en la configuración en vivo
-  if (id) cambios[`tematicas/${id}/activa`] = true;
+  if (id) {
+    cambios[`tematicas/${id}/activa`] = true;
+    // Una temática propia pasa por encima de la festividad activada a mano
+    cambios['festivas/manual'] = '';
+  }
   return escribirApariencia(cambios);
+}
+
+/* ---- Festividades ---- */
+
+/** Apaga (o vuelve a encender) una festividad automática */
+export function apagarFestividad(id: string, apagada: boolean) {
+  return escribirApariencia({ [`festivas/apagadas/${id}`]: apagada ? true : null });
+}
+
+export function guardarPatronales(desde: string, hasta: string) {
+  return escribirApariencia({ 'festivas/patronales': { desde, hasta } });
+}
+
+export function festivasCambiarPaleta(valor: boolean) {
+  return escribirApariencia({ 'festivas/cambiarPaleta': valor });
+}
+
+export function festivasActivas(valor: boolean) {
+  return escribirApariencia({ 'festivas/activas': valor });
+}
+
+/** Activa una festividad a mano y apaga las temáticas propias (que si no la taparían) */
+export function activarFestividadManual(id: string) {
+  const cambios: Record<string, unknown> = { 'festivas/manual': id };
+  for (const tid of Object.keys(configuracion.value.apariencia.tematicas)) cambios[`tematicas/${tid}/activa`] = false;
+  return escribirApariencia(cambios);
+}
+
+export function quitarFestividadManual() {
+  return escribirApariencia({ 'festivas/manual': '' });
 }
 
 /** Si la app está en mantenimiento para esta ruta (el panel de admin nunca se bloquea) */

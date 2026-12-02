@@ -2,6 +2,7 @@
   <div class="top-bar-fija" role="navigation" aria-label="Regresar">
     <ArrowBack class="top-bar-fija__back" @click="$emit('back')" />
     <span v-if="titulo" class="top-bar-fija__titulo">{{ titulo }}</span>
+    <IconoFestivo :tamano="20" />
   </div>
 </template>
 
@@ -14,6 +15,7 @@
  * Las listas y detalles usan PageHeader, que es sticky por sí misma.
  */
 import ArrowBack from './ArrowBack.vue';
+import IconoFestivo from './IconoFestivo.vue';
 
 defineProps<{ titulo?: string }>();
 defineEmits<{ (e: 'back'): void }>();

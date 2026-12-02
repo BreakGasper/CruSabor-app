@@ -3,6 +3,7 @@
     <ArrowBack class="page-header__back" @click="volver" />
     <h2 class="page-header__title" :title="title">{{ title }}</h2>
     <div class="page-header__actions">
+      <IconoFestivo :tamano="20" />
       <slot />
     </div>
   </header>
@@ -11,6 +12,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
 import ArrowBack from './ArrowBack.vue';
+import IconoFestivo from './IconoFestivo.vue';
 
 /**
  * Cabecera uniforme para listas y detalles: barra azul, flecha a la izquierda,
