@@ -18,10 +18,14 @@
           type="button"
           class="corazon"
           :class="{ activo: esFavorita(tienda.tiendaId) }"
-          :title="esFavorita(tienda.tiendaId) ? 'Quitar de favoritos' : 'Agregar a favoritos'"
+          :title="esFavorita(tienda.tiendaId) ? 'Dejar de seguir' : 'Seguir tienda'"
+          :aria-pressed="esFavorita(tienda.tiendaId)"
+          :aria-label="`Seguir tienda ${tienda.nombreTienda}`"
+          data-testid="seguir-tienda"
           @click.stop="toggle(tienda)"
         >
           <FontAwesomeIcon :icon="esFavorita(tienda.tiendaId) ? ['fas', 'heart'] : ['far', 'heart']" />
+          <span class="corazon-texto">{{ esFavorita(tienda.tiendaId) ? 'Siguiendo' : 'Seguir' }}</span>
         </button>
       </div>
       <p v-if="tienda.categoria" class="categoria">{{ tienda.categoria }}</p>
@@ -164,17 +168,24 @@ function onLogoError(e: Event) {
 }
 .corazon {
   flex: 0 0 auto;
-  width: 30px;
+  min-width: 104px; /* cabe «Siguiendo»: no cambia de ancho al alternar */
   height: 30px;
-  padding: 0;
+  padding: 0 10px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--surface-2);
   color: var(--text-muted);
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   cursor: pointer;
+}
+.corazon-texto {
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text);
 }
 .corazon.activo {
   color: #e74c3c;

@@ -190,6 +190,7 @@
           v-for="p in productosVisibles"
           :key="p.articuloId"
           :producto="p"
+          :sigue-tienda="!!p.tiendaId && tiendasSeguidas.has(p.tiendaId)"
           @verDetalle="verDetalle"
         />
         <!-- Mientras llegan los primeros productos: tarjetas de relleno en lugar de una pantalla vacía -->
@@ -247,6 +248,8 @@ import { usePromociones } from "@/composables/usePromociones";
 import { useEnvioTienda } from "@/composables/useEnvioTienda";
 import { useHorarioTiendas } from "@/composables/useHorarioTienda";
 import { useRelojMinuto } from "@/composables/useRelojMinuto";
+import { useTiendasFavoritas } from "@/db/composables/useTiendasFavoritas";
+import { priorizarSeguidasSinBusqueda } from "@/utils/ordenSeguidas";
 import { buscarProductos, prepararBusqueda, busquedaLista } from "@/utils/busquedaProductos";
 import { aplicarFiltros, categoriasParaFiltro, hayFiltros, FILTROS_VACIOS, type FiltrosProductos as Filtros } from "@/utils/filtrosProductos";
 import {
@@ -259,6 +262,7 @@ import {
 
 // Portada rápida: primero llegan los últimos 40 productos y el catálogo completo se carga detrás (ver useArticulos)
 const { articulos, loading: cargandoArticulos, catalogoCompleto } = useArticulos({ rapido: 40 });
+const { tiendasSeguidas } = useTiendasFavoritas();
 const productoSeleccionado = ref<any | null>(null);
 const busqueda = ref("");
 const router = useRouter();
@@ -314,10 +318,13 @@ function agregarAlCarrito(produc: any) {
   productoSeleccionado.value = null;
 }
 
-// Carrusel "Explorar": los 10 más recientes
+// Carrusel "Explorar": primero los productos de tiendas seguidas y luego los más recientes (máximo 10)
 const productosParaCarrusel = computed(() =>
-  [...categoriasFiltradas.value]
-    .sort((a, b) => fechaArticulo(b) - fechaArticulo(a))
+  priorizarSeguidasSinBusqueda(
+    [...categoriasFiltradas.value].sort((a, b) => fechaArticulo(b) - fechaArticulo(a)),
+    tiendasSeguidas.value,
+    hayBusqueda.value,
+  )
     .slice(0, 10)
     .map((a) => ({
     ...a, // incluye todos los articulos de firebase
@@ -401,7 +408,7 @@ const { estaAbierta } = useHorarioTiendas();
 const { sinEnvio } = useEnvioTienda();
 const ahora = useRelojMinuto();
 const productosLista = computed(() =>
-  aplicarFiltros(categoriasFiltradas.value, filtros.value, {
+  priorizarSeguidasSinBusqueda(aplicarFiltros(categoriasFiltradas.value, filtros.value, {
     precioDe,
     estaAbierta,
     sinEnvio,
@@ -412,7 +419,7 @@ const productosLista = computed(() =>
       for (let i = 0; c?.padreId && i < 10; i++) c = todasCategorias.value.find((x) => x.id === c!.padreId);
       return c?.id;
     },
-  }),
+  }), tiendasSeguidas.value, hayBusqueda.value),
 );
 // Con la tanda rápida (40) todavía no se conoce el total: no se da por definitivo "sin resultados" ni el contador
 const catalogoParcial = computed(() => !catalogoCompleto.value);

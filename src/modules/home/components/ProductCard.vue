@@ -114,13 +114,13 @@ import { useCalificaciones } from "@/composables/useCalificaciones";
 import { usePromociones } from "@/composables/usePromociones";
 
 const router = useRouter();
-const props = defineProps<{ producto: Producto }>();
+const props = defineProps<{ producto: Producto; sigueTienda?: boolean }>();
 
 const DIAS_NUEVO = 7;
 const ahora = useRelojMinuto(); // un solo reloj compartido por todas las tarjetas
 const { estaCerrada, aperturaDe } = useHorarioTiendas();
 
-/** Hasta 2 insignias, en orden de prioridad: Cerrada > Por agotarse > Bajo pedido > Nuevo. */
+/** Hasta 2 insignias, en orden de prioridad: Cerrada > Por agotarse > Bajo pedido > Nuevo > Sigues esta tienda. */
 const insignias = computed(() => {
   const p = props.producto;
   const lista: Array<{ id: string; texto: string; titulo: string }> = [];
@@ -136,6 +136,9 @@ const insignias = computed(() => {
   const f = fechaArticulo(p);
   if (f > 0 && f <= ahora.value && ahora.value - f <= DIAS_NUEVO * 86_400_000) {
     lista.push({ id: "nuevo", texto: "Nuevo", titulo: "Publicado esta semana" });
+  }
+  if (props.sigueTienda) {
+    lista.push({ id: "sigues-tienda", texto: "Sigues esta tienda", titulo: "Es una tienda que sigues" });
   }
   return lista.slice(0, 2);
 });
@@ -226,6 +229,10 @@ function onImgError(e: Event) {
   color: var(--aviso-texto);
 }
 .insignia.bajo-pedido {
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-text);
+}
+.insignia.sigues-tienda {
   background: var(--brand-blue-soft);
   color: var(--brand-blue-text);
 }
