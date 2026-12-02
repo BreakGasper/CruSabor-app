@@ -65,11 +65,11 @@
         <button
           v-if="!(cantidadEnCarrito[producto.articuloId] > 0)"
           class="btn-agregar"
-          :disabled="sinStock(producto) || sinEnvioTienda(producto) || ventaPausada(producto)"
+          :disabled="sinStock(producto) || sinEnvioTienda(producto) || ventaPausada(producto) || tiendaCerradaManual(producto)"
           @click.stop="aumentar(producto)"
         >
           <FontAwesomeIcon :icon="['fas', 'shopping-cart']" />
-          {{ ventaPausada(producto) ? "Pausado" : sinEnvioTienda(producto) ? "Sin envío" : sinStock(producto) ? "Sin stock" : "Agregar" }}
+          {{ tiendaCerradaManual(producto) ? "Tienda cerrada" : ventaPausada(producto) ? "Pausado" : sinEnvioTienda(producto) ? "Sin envío" : sinStock(producto) ? "Sin stock" : "Agregar" }}
         </button>
         <div v-else class="contador">
           <button
@@ -143,7 +143,7 @@ const insignias = computed(() => {
   return lista.slice(0, 2);
 });
 
-const { cantidadEnCarrito, aumentar, disminuir, stockDe, sinStock, sinEnvioTienda, esPorPedido, ventaPausada } = useCarritoRapido();
+const { cantidadEnCarrito, aumentar, disminuir, stockDe, sinStock, sinEnvioTienda, esPorPedido, ventaPausada, tiendaCerradaManual } = useCarritoRapido();
 const { toggleFavoritoLocal, estaFavorito } = useHorizontalCarousel();
 const { resumenDe, miVoto, calificar } = useCalificaciones("articulos");
 const { promoDeArticulo, precioDe } = usePromociones();

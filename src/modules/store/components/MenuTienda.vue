@@ -115,6 +115,7 @@ import { vendeProductos, ofreceServicios } from '@/modules/servicios/negocio';
 
 export type AccionMenuTienda =
   | 'editar'
+  | 'estado-tienda'
   | 'pedidos'
   | 'agregar-articulo'
   | 'promociones'
@@ -183,6 +184,7 @@ const gruposDueno = computed(() => {
       titulo: 'Mi tienda',
       opciones: [
         { accion: 'editar', icono: '✏️', texto: 'Editar mi tienda' },
+        { accion: 'estado-tienda', icono: '🔒', texto: 'Estado de la tienda' },
         // «Crear publicación» (/store/publicaciones/:id) está oculta del menú por ahora; la ruta y su acción siguen disponibles
         // «Estudio de diseño» (/studio) está oculto del menú por ahora; la ruta y su acción siguen disponibles
       ],

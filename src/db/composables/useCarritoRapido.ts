@@ -7,6 +7,7 @@ import { sessionPedidoId, generarNuevoPedidoId } from '@/utils/sessionPedido';
 import Swal from 'sweetalert2';
 import { useEnvioTienda, MENSAJE_SIN_ENVIO } from '@/composables/useEnvioTienda';
 import { useEstadoTiendas, MENSAJE_TIENDA_NO_DISPONIBLE } from '@/composables/useMembresia';
+import { MENSAJE_TIENDA_CERRADA_POR_DUENO } from '@/composables/modoTienda';
 import { ventaBloqueada, MENSAJE_VENTA_PAUSADA } from '@/composables/useArticulos';
 import { usePromociones } from '@/composables/usePromociones';
 
@@ -22,13 +23,16 @@ export function useCarritoRapido() {
   const cantidadEnCarrito = reactive<Record<string, number>>({});
   const { sinEnvio } = useEnvioTienda();
   const { promoDeArticulo } = usePromociones();
-  const { noPuedeVender } = useEstadoTiendas();
+  const { noPuedeVender, cerradaPorDueno } = useEstadoTiendas();
 
   /** true si la tienda del producto NO hace envíos a domicilio */
   const sinEnvioTienda = (producto: Producto) => sinEnvio(producto.tiendaId);
 
   /** true si la tienda está pendiente, bloqueada o con membresía vencida */
   const tiendaNoDisponible = (producto: Producto) => noPuedeVender(producto.tiendaId);
+
+  /** La dueña o dueño cerró o apagó la tienda: se ve el catálogo pero no se agrega al carrito */
+  const tiendaCerradaManual = (producto: Producto) => cerradaPorDueno(producto.tiendaId);
 
   const varianteDefault = (producto: Producto) =>
     producto.variantes?.find((v) => v.isDefault) || producto.variantes?.[0];
@@ -78,6 +82,10 @@ export function useCarritoRapido() {
     // y se adopta al entrar. La sesión se pide al pagar, no al elegir.
     if (tiendaNoDisponible(producto)) {
       Swal.fire({ icon: 'info', title: 'Tienda no disponible', text: MENSAJE_TIENDA_NO_DISPONIBLE, confirmButtonColor: 'var(--color-bg-blue-ligth)' });
+      return;
+    }
+    if (tiendaCerradaManual(producto)) {
+      Swal.fire({ icon: 'info', title: 'Tienda cerrada', text: MENSAJE_TIENDA_CERRADA_POR_DUENO, confirmButtonColor: 'var(--color-bg-blue-ligth)' });
       return;
     }
     if (sinEnvioTienda(producto)) {
@@ -155,5 +163,6 @@ export function useCarritoRapido() {
     sinStock,
     sinEnvioTienda,
     tiendaNoDisponible,
+    tiendaCerradaManual,
   };
 }

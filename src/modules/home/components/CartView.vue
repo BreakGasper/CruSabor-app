@@ -226,8 +226,11 @@ let reloj: ReturnType<typeof setInterval> | undefined;
 onMounted(() => { reloj = setInterval(() => (ahora.value = new Date()), 60_000); });
 onUnmounted(() => clearInterval(reloj));
 
-const tiendaCerrada = (item: any) => estaCerrada(item.id_tienda, ahora.value);
+const estadoTiendas = useEstadoTiendas();
+const { cerradaPorDueno } = estadoTiendas;
+const tiendaCerrada = (item: any) => cerradaPorDueno(item.id_tienda) || estaCerrada(item.id_tienda, ahora.value);
 const avisoCerrada = (item: any) => {
+  if (cerradaPorDueno(item.id_tienda)) return "Tienda cerrada por su dueña";
   const abre = aperturaDe(item.id_tienda, ahora.value);
   return abre ? `Tienda cerrada · ${abre}` : "Tienda cerrada";
 };
@@ -238,7 +241,7 @@ const itemsCerrados = computed(() => carritoItems.filter((i) => tiendaCerrada(i)
 /* ---------- Agrupación por tienda ----------
  * El nombre guardado en el artículo del carrito (nombre_tienda) es una copia de cuando se
  * agregó; si la tienda cambió de nombre se muestra el actual, que llega en vivo desde `tiendas`. */
-const { nombreDe } = useEstadoTiendas();
+const { nombreDe } = estadoTiendas;
 
 interface GrupoTienda {
   tiendaId: string;
@@ -264,7 +267,7 @@ const gruposPorTienda = computed<GrupoTienda[]>(() => {
         cantidad: 0,
         subtotal: 0,
         abierta: estaAbierta(id, ahora.value),
-        cerrada: estaCerrada(id, ahora.value),
+        cerrada: cerradaPorDueno(id) || estaCerrada(id, ahora.value),
         aviso: avisoCerrada(item),
       });
     }

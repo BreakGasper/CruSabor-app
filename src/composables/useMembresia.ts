@@ -2,6 +2,7 @@ import { ref } from 'vue';
 import { db } from '@/firebase';
 import { ref as dbRef, get, onValue } from '@/services/baseDatos';
 import { vendeProductos } from '@/modules/servicios/negocio';
+import { modoDe, type ModoTienda } from '@/composables/modoTienda';
 
 /**
  * Autorización y membresía de tiendas.
@@ -52,6 +53,8 @@ export interface ControlTienda {
   aprobadaEn?: string;
   aprobadaPor?: string;
   creadaEn?: string;
+  /** Lo fija la dueña o dueño: 'cerrada' no deja comprar, 'apagada' además oculta los artículos (ausente = 'abierta') */
+  modoTienda?: ModoTienda;
 }
 
 export const ESTADO_LABEL: Record<EstadoEfectivo, string> = {
@@ -284,6 +287,7 @@ function extraerControl(t: any): ControlTienda {
     aprobadaEn: t?.aprobadaEn,
     aprobadaPor: t?.aprobadaPor,
     creadaEn: t?.creadaEn,
+    modoTienda: t?.modoTienda,
   };
 }
 
@@ -340,7 +344,17 @@ export function useEstadoTiendas() {
   const nombreDe = (tiendaId?: string | null): string | undefined =>
     tiendaId ? controlPorTienda.value[tiendaId]?.nombreTienda || undefined : undefined;
 
-  return { controlPorTienda, cargado, puedeVender, noPuedeVender, soloServicios, estadoDe, nombreDe };
+  /** Modo que fijó la dueña o dueño ('abierta' si no hay dato o la tienda aún no carga) */
+  const modoDeTienda = (tiendaId?: string | null): ModoTienda =>
+    modoDe(tiendaId ? controlPorTienda.value[tiendaId] : undefined);
+
+  /** true si la dueña cerró la tienda (catálogo visible, sin carrito) o la apagó */
+  const cerradaPorDueno = (tiendaId?: string | null) => modoDeTienda(tiendaId) !== 'abierta';
+
+  /** true si la dueña apagó la tienda (sus artículos no se muestran) */
+  const apagada = (tiendaId?: string | null) => modoDeTienda(tiendaId) === 'apagada';
+
+  return { controlPorTienda, cargado, puedeVender, noPuedeVender, soloServicios, estadoDe, nombreDe, modoDeTienda, cerradaPorDueno, apagada };
 }
 
 /**
@@ -359,6 +373,25 @@ export async function tiendasQueNoPuedenVender(
     const t = snap.val();
     const estado = estadoEfectivo(extraerControl(t));
     if (estado !== 'activa') resultado.push({ id, nombre: t?.nombreTienda || id, estado });
+  }
+  return resultado;
+}
+
+/**
+ * Consulta directa: tiendas que la dueña o dueño cerró o apagó (no se les puede comprar).
+ * Aparte de tiendasQueNoPuedenVender porque publicar o administrar no se bloquea con esto.
+ */
+export async function tiendasCerradasPorDueno(
+  tiendaIds: string[],
+): Promise<{ id: string; nombre: string; estado: ModoTienda }[]> {
+  const ids = [...new Set(tiendaIds.filter(Boolean))];
+  const resultado: { id: string; nombre: string; estado: ModoTienda }[] = [];
+  for (const id of ids) {
+    const snap = await get(dbRef(db, `tiendas/${id}`));
+    if (!snap.exists()) continue;
+    const t = snap.val();
+    const modo = modoDe(t);
+    if (modo !== 'abierta') resultado.push({ id, nombre: t?.nombreTienda || id, estado: modo });
   }
   return resultado;
 }
@@ -397,8 +430,8 @@ export async function tiendaPuedeVenderPorId(tiendaId: string): Promise<boolean>
 }
 
 export class TiendaNoDisponibleError extends Error {
-  tiendas: { id: string; nombre: string; estado: EstadoEfectivo }[];
-  constructor(tiendas: { id: string; nombre: string; estado: EstadoEfectivo }[]) {
+  tiendas: { id: string; nombre: string; estado: EstadoEfectivo | ModoTienda }[];
+  constructor(tiendas: { id: string; nombre: string; estado: EstadoEfectivo | ModoTienda }[]) {
     const nombres = tiendas.map((t) => t.nombre).join(', ');
     super(
       tiendas.length === 1

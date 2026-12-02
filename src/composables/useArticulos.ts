@@ -234,7 +234,8 @@ export interface UseArticulosOpciones {
   /**
    * Por defecto el catálogo público oculta los artículos de tiendas que no pueden
    * vender (pendientes, bloqueadas o con membresía vencida). La dueña o dueño de la
-   * tienda necesita verlos todos: pasa true en esas pantallas.
+   * tienda necesita verlos todos: pasa true en esas pantallas. Con true tampoco se
+   * ocultan los de tiendas apagadas: esa pantalla decide (el perfil se los oculta a los clientes).
    */
   incluirTiendasInactivas?: boolean;
   /**
@@ -249,7 +250,7 @@ export function useArticulos(opciones: UseArticulosOpciones = {}) {
   const loading: Ref<boolean> = vueRef(true);
   /** true cuando ya llegó el catálogo completo (con `rapido`, `loading` baja antes, con solo la primera tanda) */
   const catalogoCompleto: Ref<boolean> = vueRef(false);
-  const { noPuedeVender, soloServicios, nombreDe } = useEstadoTiendas();
+  const { noPuedeVender, soloServicios, nombreDe, apagada } = useEstadoTiendas();
   // Cuando se cargan los artículos de una sola tienda (panel de la tienda) no se filtra
   const filtrarPorTienda = vueRef(!opciones.incluirTiendasInactivas);
 
@@ -259,10 +260,10 @@ export function useArticulos(opciones: UseArticulosOpciones = {}) {
     return actual && actual !== a.tiendaNombre ? { ...a, tiendaNombre: actual } : a;
   };
 
-  // Catálogo público: fuera tiendas que no pueden vender y artículos dados de baja.
+  // Catálogo público: fuera tiendas que no pueden vender o están apagadas, y artículos dados de baja.
   // La tienda (cargarArticulosPorTienda) ve todo, incluidos los de baja, para reactivarlos.
   const articulos = computed<Producto[]>(() =>
-    (filtrarPorTienda.value ? crudos.value.filter((a) => !noPuedeVender(a.tiendaId) && !soloServicios(a.tiendaId) && a.baja !== true) : crudos.value).map(
+    (filtrarPorTienda.value ? crudos.value.filter((a) => !noPuedeVender(a.tiendaId) && !apagada(a.tiendaId) && !soloServicios(a.tiendaId) && a.baja !== true) : crudos.value).map(
       conNombreVivo,
     ),
   );

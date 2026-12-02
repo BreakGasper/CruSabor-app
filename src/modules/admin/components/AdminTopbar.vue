@@ -305,12 +305,8 @@ function salir() {
   gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-.nav::-webkit-scrollbar {
-  display: none;
+  /* Todas las secciones a la vista: se acomodan en filas, sin deslizar la cabecera */
+  flex-wrap: wrap;
 }
 .nav-link {
   flex: 0 0 auto;
@@ -542,10 +538,14 @@ function salir() {
   .nav {
     order: 3;
     flex-basis: 100%;
-    scroll-snap-type: x proximity;
+    gap: 6px;
   }
   .nav-link {
-    scroll-snap-align: start;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .nav-link.active {
+    background: rgba(16, 185, 129, 0.25);
   }
   .brand-sub,
   .user-rol,

@@ -15,7 +15,7 @@
         <!-- Dueña o dueño: campana con pedidos por atender y alertas de stock -->
         <CampanaTienda v-if="esDuenoTienda && store.tiendaId" class="campana-tienda" :tienda-id="store.tiendaId" />
         <button
-          v-if="!esDuenoTienda"
+          v-if="!esDuenoTienda && !apagadaParaCliente"
           class="fav-store-btn"
           :class="{ active: esFavorita(store.tiendaId) }"
           :title="esFavorita(store.tiendaId) ? 'Dejar de seguir' : 'Seguir tienda'"
@@ -64,6 +64,31 @@
         <button v-if="esDuenoTienda" class="btn-editar-tienda" @click="abrirEdicion">
           ✏️ Editar mi tienda
         </button>
+        <!-- Aviso al cliente: tienda cerrada o apagada por su dueña o dueño -->
+        <p v-if="!esDuenoTienda && modoActual !== 'abierta'" class="aviso-cerrada" data-testid="aviso-tienda-cerrada" role="status">
+          🔒 {{ modoActual === 'apagada' ? 'Tienda cerrada' : 'Tienda cerrada por el momento' }}
+        </p>
+      </div>
+
+      <!-- Estado de la tienda (solo dueña o dueño): abierta, cerrada o apagada -->
+      <div v-if="esDuenoTienda" id="estado-tienda" class="card-section estado-tienda" data-testid="estado-tienda">
+        <h2>Estado de la tienda</h2>
+        <div class="modos-tienda" role="group" aria-label="Estado de la tienda">
+          <button
+            v-for="m in OPCIONES_MODO"
+            :key="m.modo"
+            type="button"
+            class="modo-btn"
+            :class="{ activo: modoActual === m.modo }"
+            :aria-pressed="modoActual === m.modo"
+            :disabled="cambiandoModo"
+            :data-testid="'modo-' + m.modo"
+            @click="cambiarModo(m.modo)"
+          >
+            <strong>{{ m.icono }} {{ m.titulo }}</strong>
+            <span>{{ m.explicacion }}</span>
+          </button>
+        </div>
       </div>
 
       <!-- Estado de la tienda (solo lo ve la dueña o dueño), debajo del logo -->
@@ -90,7 +115,7 @@
         </div>
       </div>
       <!-- Sección: Otros datos -->
-      <div class="card-section">
+      <div v-if="!apagadaParaCliente" class="card-section">
         <div v-if="store.descripcion" class="info-row vertical">
           <strong>Descripción</strong><br />
           <span>{{ store.descripcion }}</span>
@@ -213,7 +238,7 @@
         <!-- Sección: Métodos de pago -->
         <div
           class="info-row social-row"
-          v-if="store.metodosPago && store.metodosPago.length"
+          v-if="!apagadaParaCliente && store.metodosPago && store.metodosPago.length"
         >
           <hr class="divider" />
           <strong>Métodos de pago</strong>
@@ -238,6 +263,7 @@
         <div
           class="info-row social-row"
           v-if="
+            !apagadaParaCliente &&
             store.envioDomicilio &&
             store.zonasEntrega &&
             store.zonasEntrega.length
@@ -289,7 +315,7 @@
       <!-- Sección: Galería -->
       <div
         class="card-section"
-        v-if="store.galleryUrls && store.galleryUrls.length"
+        v-if="!apagadaParaCliente && store.galleryUrls && store.galleryUrls.length"
       >
         <h2>Galería</h2>
         <div class="gallery-grid">
@@ -303,7 +329,7 @@
       </div>
 
       <!-- Servicios: lo que ya se sabe del perfil profesional (portafolio, citas y cotizaciones llegan después) -->
-      <div v-if="ofreceServicios(store)" class="card-section servicios-info" data-testid="info-servicios">
+      <div v-if="!apagadaParaCliente && ofreceServicios(store)" class="card-section servicios-info" data-testid="info-servicios">
         <h2>Servicios</h2>
         <p class="servicios-linea">
           <strong v-if="store.categoriaServicio">{{ nombreCategoriaServicio(store.categoriaServicio) }}</strong>
@@ -316,13 +342,13 @@
       </div>
 
       <!-- Catálogo del trabajo: servicios con fotos, precio y botón para cotizar -->
-      <div v-if="ofreceServicios(store) && store.tiendaId" class="card-section servicios-catalogo">
+      <div v-if="!apagadaParaCliente && ofreceServicios(store) && store.tiendaId" class="card-section servicios-catalogo">
         <h2>Catálogo de servicios</h2>
         <CatalogoServicios :tienda-id="store.tiendaId" :es-dueno="esDuenoTienda" />
       </div>
 
       <!-- Sección: Productos de la tienda (una tienda de solo servicios no tiene) -->
-      <div v-if="vendeProductos(store)" class="card-section productos-section">
+      <div v-if="!apagadaParaCliente && vendeProductos(store)" class="card-section productos-section">
         <div class="productos-head">
           <h2>Productos</h2>
           <button
@@ -338,6 +364,9 @@
         </p>
         <p v-if="!esDuenoTienda && tiendaNoDisponible" class="aviso-envio">
           🚫 Esta tienda no está disponible por el momento: sus productos no se pueden agregar al carrito.
+        </p>
+        <p v-else-if="!esDuenoTienda && modoActual === 'cerrada'" class="aviso-envio">
+          🔒 {{ MENSAJE_TIENDA_CERRADA_POR_DUENO }}
         </p>
         <p v-else-if="!esDuenoTienda && !store.envioDomicilio" class="aviso-envio">
           🚫 Esta tienda no hace envíos a domicilio: sus productos no se pueden agregar al carrito.
@@ -377,12 +406,12 @@
               <button
                 v-if="!(cantidadEnCarrito[p.articuloId] > 0)"
                 class="mini-add"
-                :disabled="sinStock(p) || !store.envioDomicilio"
-                :title="!store.envioDomicilio ? 'Esta tienda no envía a domicilio' : sinStock(p) ? 'Sin stock' : 'Agregar al carrito'"
+                :disabled="sinStock(p) || !store.envioDomicilio || tiendaCerradaManual(p)"
+                :title="tiendaCerradaManual(p) ? 'Tienda cerrada' : !store.envioDomicilio ? 'Esta tienda no envía a domicilio' : sinStock(p) ? 'Sin stock' : 'Agregar al carrito'"
                 @click.stop="aumentar(p)"
               >
                 <FontAwesomeIcon :icon="['fas', 'shopping-cart']" />
-                <span>{{ !store.envioDomicilio ? 'Sin envío' : sinStock(p) ? 'Sin stock' : 'Agregar' }}</span>
+                <span>{{ tiendaCerradaManual(p) ? 'Tienda cerrada' : !store.envioDomicilio ? 'Sin envío' : sinStock(p) ? 'Sin stock' : 'Agregar' }}</span>
               </button>
               <div v-else class="mini-contador">
                 <button
@@ -422,7 +451,7 @@
         <button @click="goBack" class="btn-primary">Volver</button>
         <button @click="abrirMaps" class="btn-outline-blue">Cómo llegar</button>
         <button @click="llamar" class="btn-outline-blue">Llamar</button>
-        <button @click="irAArticulos" class="btn-outline-blue">
+        <button v-if="!apagadaParaCliente" @click="irAArticulos" class="btn-outline-blue">
           Ver Lista de Artículos
         </button>
       </div>
@@ -438,7 +467,7 @@
 
     <!-- Menú: botón ☰ y panel lateral (MenuTienda.vue) -->
     <!-- El menú se abre desde esta pestaña del borde izquierdo (tocarla o deslizarla a la derecha) -->
-    <BarraCarrito v-if="!esDuenoTienda" />
+    <BarraCarrito v-if="!esDuenoTienda && !apagadaParaCliente" />
     <PestanaMenuLateral :visible="!menuOpen" :insignia="esDuenoTienda ? pedidosSinAtender.length : totalEnCarrito" @abrir="menuOpen = true" />
     <MenuTienda
       :abierto="menuOpen"
@@ -478,11 +507,12 @@ import Swal from 'sweetalert2';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import { useArticulos } from '@/composables/useArticulos';
 import { useCarritoRapido } from '@/db/composables/useCarritoRapido';
+import { modoDe, fijarModoTienda, MENSAJE_TIENDA_CERRADA_POR_DUENO, type ModoTienda } from '@/composables/modoTienda';
 import { useTiendasFavoritas } from '@/db/composables/useTiendasFavoritas';
 import { FIREBASE_STORAGE_BASE_URL, imagenUrl } from '@/constants/firebase_util';
 import defaultArticulo from '@/assets/icons/default_articulo.png';
 import { sessionUsuarioValidation } from '@/utils/sessionUser';
-import { avisoEstadoTienda, tiendaPuedeVender, membresiaVigente, pruebaVigenteSinPago, MENSAJE_SIN_MEMBRESIA } from '@/composables/useMembresia';
+import { avisoEstadoTienda, tiendaPuedeVender, useEstadoTiendas, membresiaVigente, pruebaVigenteSinPago, MENSAJE_SIN_MEMBRESIA } from '@/composables/useMembresia';
 import { useConfiguracion, esPrimerPagoMembresia, promoPrimerPagoActiva, precioParaTienda } from '@/composables/useConfiguracion';
 import { reportarPago, useSolicitudesPago } from '@/composables/useSolicitudesPago';
 import { iniciarPagoMembresia, resultadoPagoDesdeQuery, MENSAJE_RESULTADO_PAGO } from '@/composables/useMercadoPago';
@@ -744,7 +774,7 @@ const articulosTienda = computed<Producto[]>(() =>
     ? articulos.value.filter((a) => a.tiendaId === store.value?.tiendaId)
     : [],
 );
-const { cantidadEnCarrito, aumentar, disminuir, stockDe, sinStock } =
+const { cantidadEnCarrito, aumentar, disminuir, stockDe, sinStock, tiendaCerradaManual } =
   useCarritoRapido();
 const productosVisibles = 6;
 const { esFavorita, toggle: toggleFavorita, sincronizar: sincronizarFavorita } = useTiendasFavoritas();
@@ -827,6 +857,54 @@ async function loadStore() {
 
 const menuOpen = ref(false);
 
+/* ---------- Modo de la tienda: abierta / cerrada / apagada (la dueña o dueño lo elige) ---------- */
+const { controlPorTienda } = useEstadoTiendas();
+/** Modo vigente: el dato en vivo si ya llegó, si no el que se cargó con el perfil */
+const modoActual = computed<ModoTienda>(() => {
+  const id = store.value?.tiendaId;
+  return modoDe((id && controlPorTienda.value[id]) || store.value);
+});
+/** Tienda apagada vista por un cliente: solo logo, banner, nombre, aviso y contacto */
+const apagadaParaCliente = computed(() => !esDuenoTienda.value && modoActual.value === 'apagada');
+
+const OPCIONES_MODO: { modo: ModoTienda; icono: string; titulo: string; explicacion: string }[] = [
+  { modo: 'abierta', icono: '🟢', titulo: 'Abierta', explicacion: 'Tus clientes ven tus artículos y pueden comprarlos.' },
+  { modo: 'cerrada', icono: '🔒', titulo: 'Cerrar tienda', explicacion: 'Tus clientes ven tus artículos como catálogo, pero no pueden agregarlos al carrito.' },
+  { modo: 'apagada', icono: '⛔', titulo: 'Apagar tienda', explicacion: 'Tus clientes no ven ningún artículo; solo tu logo, nombre y datos de contacto.' },
+];
+
+const cambiandoModo = ref(false);
+async function cambiarModo(modo: ModoTienda) {
+  const id = store.value?.tiendaId;
+  if (!id || cambiandoModo.value || modo === modoActual.value) return;
+  if (modo !== 'abierta') {
+    const opcion = OPCIONES_MODO.find((o) => o.modo === modo)!;
+    const r = await Swal.fire({
+      icon: 'warning',
+      title: `¿${opcion.titulo}?`,
+      text: opcion.explicacion,
+      showCancelButton: true,
+      confirmButtonText: modo === 'apagada' ? 'Sí, apagar' : 'Sí, cerrar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: 'var(--color-bg-blue-ligth)',
+    });
+    if (!r.isConfirmed) return;
+  }
+  cambiandoModo.value = true;
+  try {
+    await fijarModoTienda(id, modo);
+    store.value = { ...store.value!, modoTienda: modo };
+    Swal.fire({
+      toast: true, position: 'bottom', timer: 1800, showConfirmButton: false, icon: 'success',
+      title: modo === 'abierta' ? 'Tu tienda está abierta' : modo === 'cerrada' ? 'Tu tienda está cerrada' : 'Tu tienda está apagada',
+    });
+  } catch (e: any) {
+    Swal.fire({ icon: 'error', title: 'No se pudo cambiar el estado', text: e?.message || 'Intenta de nuevo.', confirmButtonColor: 'var(--color-bg-blue-ligth)' });
+  } finally {
+    cambiandoModo.value = false;
+  }
+}
+
 /* ---------- Mis tiendas: varias tiendas con el mismo celular (en el menú) ---------- */
 const cuentaTiendas = ref(leerSesionTienda()?.cuenta ?? []);
 /** La sesión ya apunta a la otra tienda: se recarga el perfil completo con sus datos */
@@ -840,6 +918,7 @@ function alElegirDelMenu(accion: AccionMenuTienda) {
   menuOpen.value = false;
   const acciones: Record<AccionMenuTienda, () => void> = {
     editar: abrirEdicion,
+    'estado-tienda': () => document.getElementById('estado-tienda')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
     pedidos: onPedidos,
     'agregar-articulo': artsTienda,
     promociones: irAPromociones,
@@ -1665,6 +1744,43 @@ body {
 }
 
 /* ===== Editar tienda ===== */
+.aviso-cerrada {
+  margin: 8px 0 0;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--peligro-fondo);
+  color: var(--peligro-texto);
+  font-weight: 700;
+  text-align: center;
+}
+.modos-tienda {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.modo-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 2px solid var(--border, #ddd);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.modo-btn span {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.modo-btn.activo {
+  border-color: var(--color-bg-blue-ligth);
+}
+.modo-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 .btn-editar-tienda {
   margin-top: 8px;
   padding: 6px 14px;
