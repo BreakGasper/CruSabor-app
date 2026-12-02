@@ -456,6 +456,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
 import { registrarAlAtras } from '@/router/trampaAtras';
+import { mostrarCargaYa, ocultarCargaYa } from '@/services/carga';
 import { useRouter, useRoute } from 'vue-router';
 import { useTiendas, type Tienda } from '@/composables/useTiendas';
 import { leerSesionTienda } from '@/composables/cuentaTienda';
@@ -882,22 +883,30 @@ function goBack() {
 
 /**
  * «Atrás» (gesto de iPhone o botón de Android) en el perfil de la tienda con sesión: no la saca de ahí, pero pregunta
- * si quiere cerrar sesión. Solo para la dueña o dueño; un visitante del perfil regresa normal.
+ * si quiere cerrar sesión. Solo para la dueña o dueño (ver trampaAtras.ts); quien visita otra tienda regresa normal.
  */
 let dejarDeEscucharAtras: (() => void) | null = null;
 async function preguntarCerrarSesion() {
-  if (!esDuenoTienda.value || Swal.isVisible()) return;
-  const r = await Swal.fire({
-    icon: 'question',
-    title: '¿Quieres cerrar sesión?',
-    text: 'Saldrás de tu tienda en este teléfono.',
-    showCancelButton: true,
-    confirmButtonText: 'Sí, cerrar sesión',
-    cancelButtonText: 'No, quedarme',
-    confirmButtonColor: 'var(--color-bg-blue-ligth)',
-    reverseButtons: true,
-  });
-  if (r.isConfirmed) closeSesionTienda();
+  // La trampa solo avisa estando en el perfil PROPIO con sesión de tienda: no hace falta esperar a que carguen los datos de la tienda
+  if (Swal.isVisible()) return;
+  // El teléfono deja la pantalla en blanco un instante al regresar: el logo de carga la cubre hasta que el aviso abre
+  mostrarCargaYa(4000);
+  try {
+    const r = await Swal.fire({
+      icon: 'question',
+      title: '¿Quieres cerrar sesión?',
+      text: 'Saldrás de tu tienda en este teléfono.',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, cerrar sesión',
+      cancelButtonText: 'No, quedarme',
+      confirmButtonColor: 'var(--color-bg-blue-ligth)',
+      reverseButtons: true,
+      didOpen: () => ocultarCargaYa(),
+    });
+    if (r.isConfirmed) closeSesionTienda();
+  } finally {
+    ocultarCargaYa();
+  }
 }
 onMounted(() => {
   dejarDeEscucharAtras = registrarAlAtras(preguntarCerrarSesion);

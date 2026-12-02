@@ -222,9 +222,13 @@ describe('MenuTienda: Ventas y pedidos', () => {
 
 import { instalarTrampaAtras } from '@/router/trampaAtras';
 import { swalMock } from './setup';
+import { estadoCarga } from '@/services/carga';
 
 describe('Perfil: «Atrás» pregunta si quiere cerrar sesión (solo la tienda)', () => {
-  const rutaFalsa = (path: string, params: any = {}) => ({ afterEach: () => {}, currentRoute: { value: { path, params } } }) as any;
+  const rutaFalsa = (path: string, params: any = {}) => {
+    history.replaceState({}, '', path); // el «Atrás» se interpreta con la URL real
+    return { afterEach: () => {}, currentRoute: { value: { path, params } } } as any;
+  };
   const atras = async () => {
     window.dispatchEvent(new PopStateEvent('popstate'));
     await new Promise((r) => setTimeout(r, 10));
@@ -252,6 +256,23 @@ describe('Perfil: «Atrás» pregunta si quiere cerrar sesión (solo la tienda)'
     quitar();
   });
 
+  it('mientras el aviso tarda en abrir se ve el logo de carga y se oculta al abrir', async () => {
+    datos({});
+    swalMock.fire.mockClear();
+    const quitar = instalarTrampaAtras(rutaFalsa('/store/profile'));
+    const w = await montar();
+    let abrir!: (v: any) => void;
+    swalMock.fire.mockImplementationOnce(((opts: any) => new Promise((res) => { abrir = () => { opts.didOpen?.(); }; void res; })) as any);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await flushPromises();
+    expect(estadoCarga.visible.value).toBe(true); // cubre la pantalla en blanco
+    abrir(null); // el aviso ya abrió
+    await flushPromises();
+    expect(estadoCarga.visible.value).toBe(false);
+    w.unmount();
+    quitar();
+  });
+
   it('si elige quedarse, la sesión sigue abierta', async () => {
     datos({});
     swalMock.fire.mockClear();
@@ -269,7 +290,7 @@ describe('Perfil: «Atrás» pregunta si quiere cerrar sesión (solo la tienda)'
     datos({});
     localStorage.setItem('tiendas', JSON.stringify({ id: 'otra' }));
     swalMock.fire.mockClear();
-    const quitar = instalarTrampaAtras(rutaFalsa('/store/profile'));
+    const quitar = instalarTrampaAtras(rutaFalsa(`/store/profile/${T}`, { id: T })); // la tienda con sesión visita la de otra persona
     const w = await montar();
     await atras();
     expect(swalMock.fire).not.toHaveBeenCalled();
