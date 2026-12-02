@@ -1748,8 +1748,8 @@ body {
   margin: 8px 0 0;
   padding: 8px 14px;
   border-radius: 12px;
-  background: var(--color-bg-red, #fdecea);
-  color: var(--color-red, #b3261e);
+  background: var(--peligro-fondo);
+  color: var(--peligro-texto);
   font-weight: 700;
   text-align: center;
 }

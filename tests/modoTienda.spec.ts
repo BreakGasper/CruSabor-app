@@ -152,3 +152,25 @@ describe('carrito', () => {
     expect(__getAt('pedidos')).toEqual({});
   });
 });
+
+describe('asistente (servidor, regla replicada)', () => {
+  it('modoTiendaDe coincide con modoDe', async () => {
+    const { modoTiendaDe } = await import('../src/services/asistente/logica.ts');
+    for (const t of [null, {}, { modoTienda: 'otra' }, { modoTienda: 'cerrada' }, { modoTienda: 'apagada' }, { modoTienda: 'abierta' }]) {
+      expect(modoTiendaDe(t as any)).toBe(modoDe(t as any));
+    }
+  });
+
+  it('buscarCatalogo excluye tiendas apagadas y marca las cerradas', async () => {
+    const { buscarCatalogo, fichaArticulo } = await import('../src/services/asistente/logica.ts');
+    const t = (modoTienda?: string) => ({ nombreTienda: 'Dulce', estatus: 'activa', membresia: { vigenteHasta: '2099-12-31' }, modoTienda });
+    const tiendas = { ab: t(), ce: t('cerrada'), ap: t('apagada') };
+    const arts = Object.fromEntries(['ab', 'ce', 'ap'].map((id) => [`a-${id}`, { nombre: `Pastel ${id}`, precio: 10, tiendaId: id, tiendaNombre: 'Dulce' }]));
+    const r = buscarCatalogo(tiendas, arts, 'pastel', new Date(2026, 5, 1));
+    expect(r.articulos.map((a) => a.nombre).sort()).toEqual(['Pastel ab', 'Pastel ce']);
+    expect(r.articulos.find((a) => a.nombre === 'Pastel ce')?.tiendaCerrada).toBe(true);
+    expect(r.articulos.find((a) => a.nombre === 'Pastel ab')?.tiendaCerrada).toBe(false);
+    expect(fichaArticulo(r.articulos.find((a) => a.nombre === 'Pastel ce')!, '')).toContain('Tienda cerrada');
+    expect(buscarCatalogo(tiendas, arts, 'Dulce', new Date(2026, 5, 1)).tiendas).toHaveLength(2);
+  });
+});

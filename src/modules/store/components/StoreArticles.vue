@@ -60,6 +60,13 @@
       🚫 Esta tienda no hace envíos a domicilio: sus productos no se pueden agregar al carrito.
     </p>
 
+    <p v-if="tiendaOculta" class="aviso-envio" data-testid="tienda-apagada">
+      🔒 Tienda cerrada por el momento. Visita su perfil para ver sus datos de contacto.
+    </p>
+    <p v-else-if="!esDuenoTienda && tiendaCerradaDueno" class="aviso-envio">
+      🔒 Tienda cerrada por el momento: sus productos no se pueden agregar al carrito.
+    </p>
+
     <!-- Lista de artículos en cards -->
     <div class="cards-grid">
       <div
@@ -151,12 +158,12 @@
             <button
               v-if="!(cantidadEnCarrito[producto.articuloId] > 0)"
               class="btn-agregar"
-              :disabled="sinStock(producto) || tiendaSinEnvio || ventaPausada(producto)"
-              :title="ventaPausada(producto) ? 'La tienda pausó la venta por el momento' : tiendaSinEnvio ? 'Esta tienda no envía a domicilio' : ''"
+              :disabled="sinStock(producto) || tiendaSinEnvio || ventaPausada(producto) || tiendaCerradaDueno"
+              :title="tiendaCerradaDueno ? 'Tienda cerrada por el momento' : ventaPausada(producto) ? 'La tienda pausó la venta por el momento' : tiendaSinEnvio ? 'Esta tienda no envía a domicilio' : ''"
               @click.stop="aumentar(producto)"
             >
               <FontAwesomeIcon :icon="['fas', 'shopping-cart']" />
-              {{ ventaPausada(producto) ? 'Venta pausada' : tiendaSinEnvio ? 'Sin envío' : sinStock(producto) ? 'Sin stock' : 'Agregar' }}
+              {{ tiendaCerradaDueno ? 'Tienda cerrada' : ventaPausada(producto) ? 'Venta pausada' : tiendaSinEnvio ? 'Sin envío' : sinStock(producto) ? 'Sin stock' : 'Agregar' }}
             </button>
 
             <div v-else class="contador-carrito">
@@ -196,7 +203,7 @@
       </div>
     </div>
 
-    <p v-if="articulosFiltrados.length === 0">No se encontraron productos.</p>
+    <p v-if="articulosFiltrados.length === 0 && !tiendaOculta">No se encontraron productos.</p>
 
     <!-- Paginación -->
     <div v-if="totalPaginas > 1 && showHeader" class="pagination">
@@ -236,6 +243,7 @@ import { sessionUsuarioValidation } from '@/utils/sessionUser';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import type { Producto } from '@/types/Producto';
 import { useCarritoRapido } from '@/db/composables/useCarritoRapido';
+import { useEstadoTiendas } from '@/composables/useMembresia';
 import { useEnvioTienda } from '@/composables/useEnvioTienda';
 
 const { toggleFavoritoLocal, estaFavorito } = useHorizontalCarousel();
@@ -278,6 +286,8 @@ async function toggleBaja(p: Producto) {
     procesando.value = null;
   }
 }
+const { cerradaPorDueno, apagada } = useEstadoTiendas();
+const tiendaCerradaDueno = computed(() => cerradaPorDueno(tiendaId));
 const { sinEnvio } = useEnvioTienda();
 const tiendaSinEnvio = computed(() => sinEnvio(tiendaId));
 
@@ -301,6 +311,8 @@ const tiendaLocal = JSON.parse(localStorage.getItem('tiendas') || '{}');
 const esDuenoTienda = computed(() => {
   return tiendaLocal?.id === tiendaId;
 });
+// Tienda apagada: el visitante no ve ningún artículo (la dueña sí)
+const tiendaOculta = computed(() => !esDuenoTienda.value && apagada(tiendaId));
 // Filtros
 const filtroNombre = ref('');
 const filtroCategoria = ref('');
@@ -345,7 +357,7 @@ onMounted(async () => {
 
   // Extraer categorías únicas
   const cats = new Set<string>();
-  articulos.value.forEach((a) => {
+  articulosFiltrados.value.forEach((a) => {
     if (a.categoria) cats.add(a.categoria);
   });
   categorias.value = Array.from(cats);
@@ -354,6 +366,7 @@ onMounted(async () => {
 // Filtros computados
 const articulosFiltrados = computed(() => {
   // useArticulos también carga el catálogo completo; nos quedamos solo con esta tienda
+  if (tiendaOculta.value) return [];
   let filtered = articulos.value.filter((a) => a.tiendaId === tiendaId);
 
   // 🔍 1. FILTRO POR NOMBRE

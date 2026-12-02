@@ -97,6 +97,15 @@ export function tienePermisoPublicar(
   return hoy.getTime() <= limite.getTime();
 }
 
+/**
+ * Modo que fija la dueña ('abierta' | 'cerrada' | 'apagada'). Misma regla que `modoDe` de
+ * `composables/modoTienda`, repetida aquí porque el servidor no importa módulos del cliente.
+ */
+export function modoTiendaDe(t: { modoTienda?: string | null } | null | undefined): 'abierta' | 'cerrada' | 'apagada' {
+  const m = t?.modoTienda;
+  return m === 'cerrada' || m === 'apagada' ? m : 'abierta';
+}
+
 /* ---------------- borrador de artículo (lo que extrae la IA) ---------------- */
 
 export interface Borrador {
@@ -565,13 +574,15 @@ export interface ArticuloPublico {
   unidad: string;
   porPedido: boolean;
   ventaPausada: boolean;
+  /** La tienda está cerrada por su dueña: se ve el catálogo pero no se puede comprar */
+  tiendaCerrada: boolean;
   disponible: boolean;
   colores: string[];
   tamanos: string[];
   marcas: string[];
 }
 
-function articuloPublico(a: any, id = ''): ArticuloPublico {
+function articuloPublico(a: any, id = '', tiendaCerrada = false): ArticuloPublico {
   const vars: any[] = Array.isArray(a?.variantes) ? a.variantes : Object.values(a?.variantes ?? {});
   const unicos = (campo: string) => [...new Set(vars.map((v) => texto(v?.[campo], 30)).filter(Boolean))].slice(0, 8);
   const porPedido = a?.porPedido === true;
@@ -588,6 +599,7 @@ function articuloPublico(a: any, id = ''): ArticuloPublico {
     unidad: texto(a?.unidadMedida, 12),
     porPedido,
     ventaPausada: a?.ventaPausada === true,
+    tiendaCerrada,
     disponible: porPedido || hayExistencia,
     colores: unicos('color'),
     tamanos: unicos('tamano'),
@@ -611,7 +623,7 @@ export function buscarCatalogo(
   const claves = palabrasClave(consulta);
   const vendedoras = new Map<string, any>();
   for (const [id, t] of Object.entries(tiendas ?? {})) {
-    if (t && typeof t === 'object' && tienePermisoPublicar(t, hoy, 0)) vendedoras.set(id, t);
+    if (t && typeof t === 'object' && tienePermisoPublicar(t, hoy, 0) && modoTiendaDe(t) !== 'apagada') vendedoras.set(id, t);
   }
   const puntaje = (campos: unknown[]) => {
     const pajar = normalizar(campos.join(' '));
@@ -627,7 +639,7 @@ export function buscarCatalogo(
 
   const arts = new Map<string, ArticuloPublico>();
   const guardar = (a: any, id = '') => {
-    const pub = articuloPublico(a, id);
+    const pub = articuloPublico(a, id, modoTiendaDe(vendedoras.get(String(a?.tiendaId))) === 'cerrada');
     arts.set(`${pub.tienda}|${pub.nombre}`, pub);
   };
   visibles
@@ -671,7 +683,7 @@ export function fichaArticulo(a: ArticuloPublico, urlApp: string): string {
   const l = [`🛍️ *${a.nombre}*`, `💲 ${pesos(a.precio)}${a.unidad && a.unidad !== 'pz' ? ` por ${a.unidad}` : ''}`];
   if (a.descripcion) l.push(`📝 ${a.descripcion}`);
   if (a.tienda) l.push(`🏪 ${a.tienda}`);
-  l.push(a.ventaPausada ? '⏸️ Venta pausada por ahora' : a.porPedido ? '📦 Bajo pedido' : a.disponible ? '✅ Disponible' : '❌ Agotado');
+  l.push(a.tiendaCerrada ? '🔒 Tienda cerrada por el momento' : a.ventaPausada ? '⏸️ Venta pausada por ahora' : a.porPedido ? '📦 Bajo pedido' : a.disponible ? '✅ Disponible' : '❌ Agotado');
   const det = [a.marcas.length && `Marca: ${a.marcas.join(', ')}`, a.colores.length && `Color: ${a.colores.join(', ')}`, a.tamanos.length && `Tamaño: ${a.tamanos.join(', ')}`].filter(Boolean);
   if (det.length) l.push(det.join(' · '));
   if (a.categoria) l.push(`🏷️ ${a.categoria}`);
@@ -708,7 +720,7 @@ export function respuestaSinIA(c: ResultadoCatalogo, urlApp: string): string {
   }
   if (c.articulos.length) {
     l.push('🛍️ *Artículos*');
-    for (const a of c.articulos) l.push(`• *${a.nombre}* — $${a.precio.toLocaleString('es-MX')}${a.tienda ? ` en ${a.tienda}` : ''}${a.disponible ? '' : ' (agotado)'}`);
+    for (const a of c.articulos) l.push(`• *${a.nombre}* — $${a.precio.toLocaleString('es-MX')}${a.tienda ? ` en ${a.tienda}` : ''}${a.tiendaCerrada ? ' (tienda cerrada)' : a.disponible ? '' : ' (agotado)'}`);
   }
   l.push(`Más detalle en ${urlApp}`);
   return l.join('\n');

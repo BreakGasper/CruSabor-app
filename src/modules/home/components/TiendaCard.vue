@@ -73,7 +73,7 @@ const { estaAbierta, aperturaDe } = useHorarioTiendas();
 const ahora = useRelojMinuto(); // un reloj compartido: la insignia se actualiza sola al abrir o cerrar la tienda
 // Cerrada o apagada por su dueña o dueño: se marca como cerrada sin importar el horario
 const abierta = computed(() => (tiendaCerrada(props.tienda) ? false : estaAbierta(props.tienda.tiendaId, new Date(ahora.value))));
-const apertura = computed(() => (abierta.value === false ? aperturaDe(props.tienda.tiendaId, new Date(ahora.value)) : null));
+const apertura = computed(() => (abierta.value === false && !tiendaCerrada(props.tienda) ? aperturaDe(props.tienda.tiendaId, new Date(ahora.value)) : null));
 const { resumenDe } = useCalificaciones('tiendas');
 
 function onImgError(e: Event) {
