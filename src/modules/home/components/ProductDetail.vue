@@ -123,6 +123,9 @@
       <p v-if="tiendaNoDisponible" class="aviso-envio">
         🚫 Esta tienda no está disponible por el momento, por eso no puedes agregar este producto al carrito.
       </p>
+      <p v-else-if="tiendaCerradaManual" class="aviso-envio">
+        🚫 {{ MENSAJE_TIENDA_CERRADA_POR_DUENO }}
+      </p>
       <p v-else-if="ventaPausadaProducto" class="aviso-envio">
         ⏸ {{ MENSAJE_VENTA_PAUSADA }}
       </p>
@@ -199,7 +202,7 @@
         </div>
 
         <button
-          :disabled="stockActual === 0 || sinEnvioTienda || tiendaNoDisponible || ventaPausadaProducto"
+          :disabled="stockActual === 0 || sinEnvioTienda || tiendaNoDisponible || tiendaCerradaManual || ventaPausadaProducto"
           v-else
           class="btn-agregar"
           @click="aumentarCantidad(producto)"
@@ -232,6 +235,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { useTiendas } from '@/composables/useTiendas';
 import { useEnvioTienda, MENSAJE_SIN_ENVIO } from '@/composables/useEnvioTienda';
 import { useEstadoTiendas, MENSAJE_TIENDA_NO_DISPONIBLE } from '@/composables/useMembresia';
+import { MENSAJE_TIENDA_CERRADA_POR_DUENO } from '@/composables/modoTienda';
 import Swal from 'sweetalert2';
 import StarRating from '@/components/StarRating.vue';
 import BotonCompartir from '@/components/BotonCompartir.vue';
@@ -283,14 +287,17 @@ const { sinEnvio } = useEnvioTienda();
 const sinEnvioTienda = computed(() => sinEnvio(props.producto?.tiendaId));
 
 // ...y que estén aprobadas con membresía vigente
-const { noPuedeVender } = useEstadoTiendas();
+const { noPuedeVender, cerradaPorDueno } = useEstadoTiendas();
 const tiendaNoDisponible = computed(() => noPuedeVender(props.producto?.tiendaId));
+/* La dueña o dueño cerró la tienda: se ve el producto pero no se agrega */
+const tiendaCerradaManual = computed(() => cerradaPorDueno(props.producto?.tiendaId));
 
 /* La tienda pausó la venta (resurtiendo) o dio de baja el artículo */
 const ventaPausadaProducto = computed(() => ventaBloqueada(props.producto));
 
 const etiquetaBotonAgregar = computed(() => {
   if (tiendaNoDisponible.value) return 'Tienda no disponible';
+  if (tiendaCerradaManual.value) return 'Tienda cerrada';
   if (ventaPausadaProducto.value) return 'Venta pausada';
   if (sinEnvioTienda.value) return 'Sin envío a domicilio';
   if (stockActual.value === 0) return 'Sin stock';
@@ -408,6 +415,10 @@ if (props.producto) sincronizarCarrito();
 const aumentarCantidad = async (producto: Producto) => {
   if (tiendaNoDisponible.value) {
     Swal.fire({ icon: 'info', title: 'Tienda no disponible', text: MENSAJE_TIENDA_NO_DISPONIBLE, confirmButtonColor: 'var(--color-bg-blue-ligth)' });
+    return;
+  }
+  if (tiendaCerradaManual.value) {
+    Swal.fire({ icon: 'info', title: 'Tienda cerrada', text: MENSAJE_TIENDA_CERRADA_POR_DUENO, confirmButtonColor: 'var(--color-bg-blue-ligth)' });
     return;
   }
   if (sinEnvioTienda.value) {

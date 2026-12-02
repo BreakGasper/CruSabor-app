@@ -62,6 +62,7 @@ import { useTiendasFavoritas } from '@/db/composables/useTiendasFavoritas';
 import { useCalificaciones } from '@/composables/useCalificaciones';
 import { useHorarioTiendas } from '@/composables/useHorarioTienda';
 import { useRelojMinuto } from '@/composables/useRelojMinuto';
+import { tiendaCerrada } from '@/composables/modoTienda';
 import placeholderBanner from '@/assets/icons/default_articulo.png';
 
 const props = withDefaults(defineProps<{ tienda: Tienda; detalle?: boolean }>(), { detalle: false });
@@ -70,7 +71,8 @@ defineEmits<{ (e: 'abrir', tienda: Tienda): void }>();
 const { esFavorita, toggle } = useTiendasFavoritas();
 const { estaAbierta, aperturaDe } = useHorarioTiendas();
 const ahora = useRelojMinuto(); // un reloj compartido: la insignia se actualiza sola al abrir o cerrar la tienda
-const abierta = computed(() => estaAbierta(props.tienda.tiendaId, new Date(ahora.value)));
+// Cerrada o apagada por su dueña o dueño: se marca como cerrada sin importar el horario
+const abierta = computed(() => (tiendaCerrada(props.tienda) ? false : estaAbierta(props.tienda.tiendaId, new Date(ahora.value))));
 const apertura = computed(() => (abierta.value === false ? aperturaDe(props.tienda.tiendaId, new Date(ahora.value)) : null));
 const { resumenDe } = useCalificaciones('tiendas');
 

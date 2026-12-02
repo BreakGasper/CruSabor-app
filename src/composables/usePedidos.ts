@@ -13,7 +13,7 @@ import {
   runTransaction,
   type Unsubscribe,
 } from '@/services/baseDatos';
-import { tiendasQueNoPuedenVender, TiendaNoDisponibleError } from '@/composables/useMembresia';
+import { tiendasQueNoPuedenVender, tiendasCerradasPorDueno, TiendaNoDisponibleError } from '@/composables/useMembresia';
 import { tiendasCerradas, TiendaCerradaError } from '@/composables/useHorarioTienda';
 import { ventaBloqueada } from '@/composables/useArticulos';
 import { sessionUser } from '@/utils/sessionUser';
@@ -423,6 +423,9 @@ export async function guardarPedidos(
   // 0) Ninguna tienda del pedido puede estar pendiente, bloqueada o vencida…
   const noDisponibles = await tiendasQueNoPuedenVender(items.map((i) => i.proveedor || ''));
   if (noDisponibles.length) throw new TiendaNoDisponibleError(noDisponibles);
+  // …ni cerrada o apagada por su dueña o dueño (un carrito viejo no debe poder comprarles)
+  const cerradasPorDueno = await tiendasCerradasPorDueno(items.map((i) => i.proveedor || ''));
+  if (cerradasPorDueno.length) throw new TiendaNoDisponibleError(cerradasPorDueno);
   // …ni cerrada según su horario (sus artículos se quedan en el carrito)
   const cerradas = await tiendasCerradas(items.map((i) => i.proveedor || ''));
   if (cerradas.length) throw new TiendaCerradaError(cerradas);
