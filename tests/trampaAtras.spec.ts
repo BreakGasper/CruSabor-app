@@ -89,9 +89,66 @@ describe('aviso al intentar regresar', () => {
     vi.runAllTimers();
     sesion();
     actual = { path: '/store/profile/OTRA', params: { id: 'OTRA' } };
+    history.replaceState({ position: 5 }, '', '/store/profile/OTRA');
     window.dispatchEvent(new PopStateEvent('popstate')); // perfil ajeno
     vi.runAllTimers();
     expect(fn).not.toHaveBeenCalled();
     dejar(); quitar();
+  });
+});
+
+describe('rapidez del aviso', () => {
+  it('quien escucha se entera en el mismo instante del «Atrás» (sin esperar timers)', () => {
+    vi.useFakeTimers();
+    try {
+      localStorage.setItem('tiendas', JSON.stringify({ id: 'T1' }));
+      history.replaceState({ position: 5 }, '', '/store/profile');
+      const actual: any = { path: '/store/profile', params: {} };
+      const router: any = { afterEach: () => {}, currentRoute: { value: actual } };
+      const quitar = instalarTrampaAtras(router);
+      const fn = vi.fn();
+      const dejar = registrarAlAtras(fn);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      expect(fn).toHaveBeenCalledTimes(1); // sin vi.runAllTimers()
+      dejar(); quitar();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('volver desde otra pantalla al perfil NO pregunta', () => {
+  beforeEach(() => { vi.useFakeTimers(); history.replaceState({ position: 5 }, '', '/store/profile'); });
+  afterEach(() => vi.useRealTimers());
+  const montar = () => {
+    sesion();
+    const router: any = { afterEach: () => {}, currentRoute: { value: { path: '/store/profile', params: {} } } };
+    const quitar = instalarTrampaAtras(router);
+    const fn = vi.fn();
+    const dejar = registrarAlAtras(fn);
+    return { fn, limpiar: () => { dejar(); quitar(); } };
+  };
+
+  it('«Atrás» que cae en la trampa (venía del detalle de un artículo o una foto) no avisa', () => {
+    const { fn, limpiar } = montar();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { position: 5, trampaAtras: true } }));
+    vi.runAllTimers();
+    expect(fn).not.toHaveBeenCalled();
+    limpiar();
+  });
+
+  it('«Atrás» que cae en la entrada original del perfil (quiso salir del perfil) sí avisa', () => {
+    const { fn, limpiar } = montar();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { position: 5 } }));
+    expect(fn).toHaveBeenCalledTimes(1);
+    limpiar();
+  });
+
+  it('«Atrás» que cae en otra pantalla (no es el perfil) no avisa', () => {
+    const { fn, limpiar } = montar();
+    history.replaceState({ position: 4 }, '', '/store/articles/T1');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { position: 4 } }));
+    expect(fn).not.toHaveBeenCalled();
+    limpiar();
   });
 });
