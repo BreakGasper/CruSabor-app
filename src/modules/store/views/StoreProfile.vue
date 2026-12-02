@@ -817,6 +817,7 @@ function alElegirDelMenu(accion: AccionMenuTienda) {
     productos: irAArticulos,
     panel: () => router.push(`/store/panel/${store.value?.tiendaId}`),
     resumen: () => router.push(`/store/resumen/${store.value?.tiendaId}`),
+    inventario: () => router.push(`/store/inventario/${store.value?.tiendaId}`),
     servicios: () => router.push(`/store/servicios/${store.value?.tiendaId}`),
     citas: () => router.push(`/store/citas/${store.value?.tiendaId}`),
     cotizaciones: () => router.push(`/store/cotizaciones/${store.value?.tiendaId}`),

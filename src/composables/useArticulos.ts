@@ -2,7 +2,7 @@ import { ref as vueRef, computed, onMounted } from "vue";
 import type { Ref } from "vue";
 import { useEstadoTiendas } from "@/composables/useMembresia";
 import { db } from "@/firebase";
-import { ref as dbRef, onValue, push, set, update, get, query, limitToLast } from "@/services/baseDatos";
+import { ref as dbRef, onValue, push, set, update, get, query, limitToLast, runTransaction } from "@/services/baseDatos";
 import type { Producto } from "@/types/Producto";
 
 /* =========================================================================
@@ -153,6 +153,63 @@ export async function actualizarStockArticulo(
   }
   if (!Object.keys(cambios).length) return;
   await update(dbRef(db, `articulos/${articuloId}`), cambios);
+}
+
+/* ---------------- Inventario: ajustes rápidos y seguros ---------------- */
+
+/** Tope razonable de piezas que se puede capturar en una variante */
+export const STOCK_MAXIMO = 99999;
+
+/** Confirma que el artículo existe y pertenece a la tienda; si no, lanza error */
+async function verificarArticuloDeTienda(articuloId: string, tiendaId: string) {
+  const snap = await get(dbRef(db, `articulos/${articuloId}/tiendaId`));
+  if (!snap.exists() || snap.val() !== tiendaId) throw new Error("Este artículo no pertenece a tu tienda.");
+}
+
+/**
+ * Suma o resta piezas a una variante con transacción (no pisa ventas simultáneas).
+ * No baja de 0 y no toca las ilimitadas (-1) ni las sin número.
+ * @returns el stock resultante, o null si no se pudo ajustar (ilimitada)
+ */
+export async function ajustarStockVariante(
+  articuloId: string,
+  indice: number,
+  delta: number,
+  tiendaId: string,
+): Promise<number | null> {
+  if (!Number.isInteger(delta) || delta === 0) throw new Error("Ajuste de stock no válido.");
+  if (!Number.isInteger(indice) || indice < 0) throw new Error("Variante no válida.");
+  await verificarArticuloDeTienda(articuloId, tiendaId);
+  const res = await runTransaction(dbRef(db, `articulos/${articuloId}/variantes/${indice}/stock`), (actual) => {
+    if (typeof actual !== "number" || !Number.isFinite(actual) || actual === -1) return; // aborta
+    return Math.min(STOCK_MAXIMO, Math.max(0, actual + delta));
+  });
+  if (!res.committed) return null;
+  const nuevo = Number(res.snapshot.val());
+  return nuevo;
+}
+
+/** Fija las piezas de una variante (entero 0..STOCK_MAXIMO); lanza error si el valor no sirve */
+export async function fijarStockVariante(
+  articuloId: string,
+  indice: number,
+  valor: unknown,
+  tiendaId: string,
+): Promise<number> {
+  const n = normalizarStock(valor);
+  if (n === null) throw new Error("Escribe un número entero de 0 o más.");
+  if (n > STOCK_MAXIMO) throw new Error(`El máximo es ${STOCK_MAXIMO} piezas.`);
+  if (!Number.isInteger(indice) || indice < 0) throw new Error("Variante no válida.");
+  await verificarArticuloDeTienda(articuloId, tiendaId);
+  const res = await runTransaction(dbRef(db, `articulos/${articuloId}/variantes/${indice}/stock`), (actual) => {
+    if (typeof actual !== "number" || !Number.isFinite(actual) || actual === -1) return; // aborta
+    return n;
+  });
+  if (!res.committed) throw new Error("Esta variante no existe o no lleva control de stock (ilimitada).");
+  // `tieneStock` = la variante lleva control de stock (no "hay piezas"): nunca baja a false
+  const marca = dbRef(db, `articulos/${articuloId}/variantes/${indice}/tieneStock`);
+  if ((await get(marca)).val() !== true) await update(dbRef(db, `articulos/${articuloId}`), { [`variantes/${indice}/tieneStock`]: true });
+  return n;
 }
 
 

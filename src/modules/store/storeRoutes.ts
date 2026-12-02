@@ -33,6 +33,12 @@ export default [
     props: true,
   },
   {
+    path: '/store/inventario/:id', // Stock y pausa de venta por variante (solo la dueña o dueño)
+    component: () => import('./views/InventarioTienda.vue'),
+    name: 'storeInventario',
+    props: true,
+  },
+  {
     path: '/store/promociones/:id', // Descuentos con vigencia sobre artículos ya publicados
     component: () => import('./views/PromocionesTienda.vue'),
     name: 'storePromociones',

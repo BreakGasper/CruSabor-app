@@ -246,3 +246,33 @@ export function aplicarPaleta(paleta: Paleta, personalizadas: Record<string, Pal
     m.content = m.media.includes('dark') ? '#0d0d0d' : colorBarra;
   });
 }
+
+/* ---------------- Festividades ---------------- */
+
+const fest = (nombre: string, cabecera: string, boton: string, resaltado: string): PaletaPersonalizada => ({ nombre, cabecera, boton, resaltado });
+
+/**
+ * Paletas de las festividades (festividades.ts), una por id de `paleta`. Se aplican como
+ * paleta personalizada mientras la festividad está en curso. Los tres colores son
+ * oscuros a propósito: así el texto blanco se lee sin que se corrijan (avisosContraste vacío).
+ */
+export const PALETAS_FESTIVAS: Record<string, PaletaPersonalizada> = {
+  'fiesta-reyes': fest('Día de Reyes', '#3b1f5e', '#6a2fa0', '#8a5a00'),
+  'fiesta-candelaria': fest('Día de la Candelaria', '#4a3410', '#8a5a00', '#a04a00'),
+  'fiesta-amor-amistad': fest('Amor y Amistad', '#6b0f3a', '#c2185b', '#b0124f'),
+  'fiesta-carnaval': fest('Carnaval', '#4a148c', '#c2185b', '#00695c'),
+  'fiesta-semana-santa': fest('Semana Santa', '#3d1a5b', '#5e35b1', '#6d4c41'),
+  'fiesta-dia-nino': fest('Día del Niño', '#0d47a1', '#c62828', '#2e7d32'),
+  'fiesta-dia-madres': fest('Día de las Madres', '#7a1f4d', '#ad1457', '#9c2f6a'),
+  'fiesta-dia-padre': fest('Día del Padre', '#1a2f4d', '#1565c0', '#37474f'),
+  'fiesta-guelaguetza': fest('Guelaguetza', '#7a1a1a', '#c62828', '#b34700'),
+  'fiesta-independencia': fest('Día de la Independencia', '#1b5e20', '#b71c1c', '#2e7d32'),
+  'fiesta-halloween': fest('Halloween', '#1f1233', '#c4500a', '#6a2fa0'),
+  'fiesta-dia-muertos': fest('Día de Muertos', '#3a1450', '#b34700', '#a4155f'),
+  'fiesta-revolucion': fest('Revolución Mexicana', '#1b4d2a', '#a31515', '#6d4c41'),
+  'fiesta-guadalupe': fest('Virgen de Guadalupe', '#1b5e4a', '#a31548', '#8a5a00'),
+  'fiesta-posadas': fest('Las Posadas', '#7a1f0f', '#2e7d32', '#a04a00'),
+  'fiesta-navidad': fest('Navidad', '#14532d', '#b71c1c', '#8a5a00'),
+  'fiesta-ano-nuevo': fest('Año Nuevo', '#14213d', '#6a1b9a', '#8a5a00'),
+  'fiesta-patronales': fest('Fiestas patronales', '#4a2a10', '#a04a00', '#b0124f'),
+};

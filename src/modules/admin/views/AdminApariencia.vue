@@ -104,6 +104,68 @@
         </div>
       </section>
 
+      <!-- ===================== Festividades ===================== -->
+      <section class="card" data-testid="seccion-festividades">
+        <h2>Festividades</h2>
+        <p class="hint">
+          Navidad, Día de Muertos, Halloween… se encienden solas cada año en sus fechas: cambian los colores de la app y
+          muestran un icono pequeño en las cabeceras. Una temática propia vigente tiene prioridad.
+        </p>
+
+        <label class="check">
+          <input type="checkbox" :checked="festivas.activas" :disabled="ocupado" data-testid="festivas-activas" @change="cambiarActivas" />
+          <span>Encender las festividades solas en sus fechas</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" :checked="festivas.cambiarPaleta" :disabled="ocupado" data-testid="festivas-paleta" @change="cambiarPaletaFest" />
+          <span>Que también cambien los colores de la app</span>
+        </label>
+
+        <p v-if="manual" class="aviso" data-testid="festividad-manual">
+          {{ manual.nombre }} está activada a mano: se ve hasta que la quites, sin importar la fecha.
+        </p>
+
+        <ul class="tematicas">
+          <li v-for="fila in filasFestividades" :key="fila.id" class="tematica-fila" :data-testid="`festividad-${fila.id}`">
+            <span class="miniatura">
+              <img v-if="fila.url" :src="fila.url" alt="" />
+              <span v-else aria-hidden="true">{{ fila.f.emoji }}</span>
+            </span>
+            <div class="tematica-info">
+              <strong>{{ fila.f.emoji }} {{ fila.f.nombre }}</strong>
+              <small>{{ fila.f.cuando }}<template v-if="fila.rango"> · {{ fila.rango }}</template></small>
+            </div>
+            <span class="badge" :class="fila.clase">{{ fila.estado }}</span>
+            <div class="paleta-acciones">
+              <button type="button" class="btn-sm btn-outline" :disabled="ocupado" data-testid="apagar-auto" @click="alternarApagada(fila.id, fila.f.nombre)">
+                {{ festivas.apagadas[fila.id] ? 'Encender' : 'Apagar' }}
+              </button>
+              <button v-if="festivas.manual === fila.id" type="button" class="btn-sm btn-outline" :disabled="ocupado" data-testid="quitar-manual" @click="quitarManual">
+                Quitar
+              </button>
+              <button v-else type="button" class="btn-sm btn-primary" :disabled="ocupado" data-testid="activar-manual" @click="activarManual(fila.id, fila.f.nombre)">
+                Activar ahora
+              </button>
+            </div>
+          </li>
+        </ul>
+
+        <div class="row">
+          <div class="form-group">
+            <label for="fest-pat-desde">Fiestas patronales: desde</label>
+            <input id="fest-pat-desde" v-model="patDesde" type="date" class="form-input" />
+          </div>
+          <div class="form-group">
+            <label for="fest-pat-hasta">Fiestas patronales: hasta</label>
+            <input id="fest-pat-hasta" v-model="patHasta" type="date" class="form-input" :class="{ 'input-error': patInvalidas }" />
+            <small v-if="patInvalidas" class="error-text">"Hasta" no puede ser antes de "Desde"</small>
+          </div>
+        </div>
+        <div class="acciones">
+          <button type="button" class="btn-outline" :disabled="ocupado" data-testid="guardar-patronales" @click="guardarPat">Guardar fechas</button>
+        </div>
+      </section>
+
       <!-- ===================== Temáticas ===================== -->
       <section class="card">
         <h2>Temáticas de temporada</h2>
@@ -311,6 +373,12 @@ import {
   eliminarTematica,
   activarTematica,
   nuevoIdApariencia,
+  apagarFestividad,
+  guardarPatronales,
+  festivasCambiarPaleta,
+  festivasActivas,
+  activarFestividadManual,
+  quitarFestividadManual,
 } from '@/composables/useConfiguracion';
 import {
   PALETAS,
@@ -348,6 +416,7 @@ import {
   type Tematica,
   type Pieza,
 } from '@/composables/useTematicas';
+import { FESTIVIDADES, festividadVigente, rangoActualOProximo, iconoFestividad } from '@/composables/festividades';
 
 const { configuracion } = useConfiguracion();
 const apariencia = computed(() => configuracion.value.apariencia);
@@ -636,6 +705,65 @@ function rangoFechas(t: Tematica) {
   if (t.desde && t.hasta) return `del ${fechaCorta(t.desde)} al ${fechaCorta(t.hasta)}`;
   if (t.desde) return `desde el ${fechaCorta(t.desde)}`;
   return `hasta el ${fechaCorta(t.hasta)}`;
+}
+
+/* ---------------- Festividades ---------------- */
+
+const festivas = computed(() => apariencia.value.festivas);
+const manual = computed(() => FESTIVIDADES[festivas.value.manual] ?? null);
+const patDesde = ref(festivas.value.patronales.desde);
+const patHasta = ref(festivas.value.patronales.hasta);
+watch(
+  () => festivas.value.patronales,
+  (p) => {
+    patDesde.value = p.desde;
+    patHasta.value = p.hasta;
+  },
+);
+const patInvalidas = computed(() => !!(patDesde.value && patHasta.value && patHasta.value < patDesde.value));
+
+const filasFestividades = computed(() => {
+  const hoy = hoyISO();
+  const cfg = festivas.value;
+  return Object.entries(FESTIVIDADES).map(([id, f]) => {
+    const fechasPat = id === 'fiesta-patronales' ? cfg.patronales : undefined;
+    const rangoF = rangoActualOProximo(f, hoy, fechasPat);
+    let estado = 'Programada';
+    let clase = 'b-programada';
+    if (cfg.manual === id) [estado, clase] = ['Activa (a mano)', 'b-activa'];
+    else if (cfg.apagadas[id]) [estado, clase] = ['Apagada', 'b-apagada'];
+    else if (!rangoF) [estado, clase] = ['Sin fechas', 'b-apagada'];
+    else if (cfg.activas && festividadVigente(f, hoy, fechasPat)) [estado, clase] = ['Hoy', 'b-activa'];
+    const rango = rangoF ? (rangoF[0] === rangoF[1] ? fechaCorta(rangoF[0]) : `${fechaCorta(rangoF[0])} al ${fechaCorta(rangoF[1])}`) : '';
+    return { id, f, url: iconoFestividad(f), estado, clase, rango };
+  });
+});
+
+const marcado = (e: Event) => (e.target as HTMLInputElement).checked;
+const cambiarActivas = (e: Event) => {
+  const v = marcado(e);
+  return ejecutar(() => festivasActivas(v), v ? 'Festividades encendidas' : 'Festividades apagadas');
+};
+const cambiarPaletaFest = (e: Event) => {
+  const v = marcado(e);
+  return ejecutar(() => festivasCambiarPaleta(v), v ? 'Las festividades cambian los colores' : 'Las festividades ya no cambian los colores');
+};
+function alternarApagada(id: string, nombre: string) {
+  const apagar = !festivas.value.apagadas[id];
+  return ejecutar(() => apagarFestividad(id, apagar), apagar ? `${nombre} apagada` : `${nombre} encendida`);
+}
+function activarManual(id: string, nombre: string) {
+  return ejecutar(() => activarFestividadManual(id), `${nombre} activada`);
+}
+function quitarManual() {
+  return ejecutar(() => quitarFestividadManual(), 'Festividad a mano quitada');
+}
+async function guardarPat() {
+  if (patInvalidas.value) {
+    Swal.fire({ icon: 'error', title: 'Fechas incorrectas', text: '"Hasta" no puede ser antes de "Desde".', confirmButtonColor: 'var(--color-bg-blue-ligth)' });
+    return;
+  }
+  await ejecutar(() => guardarPatronales(patDesde.value, patHasta.value), 'Fechas de las fiestas patronales guardadas');
 }
 </script>
 

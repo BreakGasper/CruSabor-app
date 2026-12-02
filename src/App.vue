@@ -44,7 +44,8 @@ import MantenimientoAviso from "@/components/MantenimientoAviso.vue";
 import CargandoCrustore from "@/components/CargandoCrustore.vue";
 import VolverAdmin from "@/components/VolverAdmin.vue";
 import RecortadorGlobal from "@/components/RecortadorGlobal.vue";
-import { aplicarPaleta } from "@/composables/usePaleta";
+import { aplicarPaleta, PALETAS_FESTIVAS } from "@/composables/usePaleta";
+import { useFestividad } from "@/composables/useFestividad";
 import { tematicaEnCurso, pantallaDeRuta, cargarIconosDe, hoyISO } from "@/composables/useTematicas";
 import TematicaDecoracion from "@/components/TematicaDecoracion.vue";
 cargarSesion();
@@ -53,6 +54,7 @@ iniciarSincronizacion();
 // Configuración del sistema (membresías, mantenimiento, registro) en vivo
 const { configuracion, cargada, contactoSoporte } = useConfiguracion();
 const route = useRoute();
+const { festividad } = useFestividad();
 
 // Temática en curso (activa y dentro de sus fechas); se ve solo en las pantallas que eligió el admin
 const tematica = computed(() => (cargada.value ? tematicaEnCurso(configuracion.value.apariencia.tematicas, hoyISO()) : null));
@@ -70,12 +72,18 @@ watch(
   { immediate: true },
 );
 
-// Paleta de colores elegida por el admin (o la de la temática en curso, si trae una).
+// Paleta de colores elegida por el admin (o la de la temática o festividad en curso).
 // Hasta que llega de Firebase se queda la que index.html puso desde localStorage.
 watch(
   () => {
     if (!cargada.value) return null;
     const a = configuracion.value.apariencia;
+    // Temática propia > festividad en curso (si el admin deja que cambie los colores) > paleta general
+    const fest = festividad.value;
+    const paletaFest = fest && a.festivas.cambiarPaleta ? PALETAS_FESTIVAS[fest.paleta] : undefined;
+    if (!tematica.value?.[1].paleta && paletaFest) {
+      return { id: 'festividad', personalizadas: { ...a.personalizadas, festividad: paletaFest } };
+    }
     return { id: tematica.value?.[1].paleta || a.paleta, personalizadas: a.personalizadas };
   },
   (p) => {
