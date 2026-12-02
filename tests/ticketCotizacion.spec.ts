@@ -64,7 +64,7 @@ describe('puedeCompartirTicket', () => {
 });
 
 describe('datosTicket', () => {
-  it('título, folio, tienda y total', () => {
+  it('título, folio, tienda y precio', () => {
     expect(datosTicket(base()).titulo).toBe('COTIZACIÓN');
     expect(datosTicket(base({ estado: 'aceptada' })).titulo).toBe('COTIZACIÓN ACEPTADA');
     expect(datosTicket(base({ estado: 'completada' })).titulo).toBe('SERVICIO COMPLETADO');
@@ -72,14 +72,18 @@ describe('datosTicket', () => {
     expect(d.folio).toBe('123456');
     expect(d.tienda).toBe('Otra');
     expect(d.telefonoTienda).toBe('111');
-    expect(d.total).toBe('$1,500.00');
+    expect(d.precio).toBe('$1,500.00');
     expect(d.pie).toBe('Este ticket no es un comprobante fiscal');
   });
-  it('sin conceptos: una fila con el servicio, cantidad 1 y el precio total; sin subtotal', () => {
-    const d = datosTicket(base());
-    expect(d.filas).toEqual([{ producto: 'Pastel de boda', cantidad: '1', precio: '$1,500.00', importe: '$1,500.00' }]);
+  it('recorta textos largos', () => {
+    const d = datosTicket(base({ descripcion: 'x'.repeat(400) }));
+    expect(d.solicitud.length).toBe(160);
+    expect(d.solicitud.endsWith('…')).toBe(true);
   });
-  it('con conceptos: una fila por concepto y sin SUBTOTAL (solo total)', () => {
+  it('sin conceptos: filas vacías (no hay tabla)', () => {
+    expect(datosTicket(base()).filas).toEqual([]);
+  });
+  it('con conceptos: una fila por concepto; el total es respuesta.precio y no hay subtotal', () => {
     const c = base();
     c.respuesta!.conceptos = [
       { concepto: 'Pastel', cantidad: 2, precio: 19.99 },
@@ -92,29 +96,14 @@ describe('datosTicket', () => {
       { producto: 'Velas', cantidad: '0.5', precio: '$100.00', importe: '$50.00' },
     ]);
     expect(d).not.toHaveProperty('subtotal');
-    expect(d.total).toBe('$89.98');
-    c.respuesta!.conceptos = [{ concepto: 'Pastel', cantidad: 3, precio: 19.99 }];
-    c.respuesta!.precio = 59.97;
-    const u = datosTicket(c);
-    expect(u.filas).toHaveLength(1);
-    expect(u.filas[0].importe).toBe('$59.97');
+    expect(d.precio).toBe('$89.98');
   });
-  it('condiciones recortadas a 90 caracteres; el resto no entra al ticket', () => {
-    const d = datosTicket(base({ descripcion: 'x'.repeat(400) }));
-    expect(d).not.toHaveProperty('solicitud');
-    expect(d).not.toHaveProperty('descripcion');
-    const c = base();
-    c.respuesta!.condiciones = 'y'.repeat(300);
-    const l = datosTicket(c).condiciones;
-    expect(Array.from(l).length).toBe(90);
-    expect(l.endsWith('…')).toBe(true);
-  });
-  it('conceptos con huecos o basura se normalizan; sin renglones válidos: fila única', () => {
+  it('conceptos con huecos o basura se normalizan; sin renglones válidos: sin tabla', () => {
     const c = base();
     c.respuesta!.conceptos = [null, { concepto: 'Velas', cantidad: 'x', precio: 10 }, { concepto: 5, cantidad: 1, precio: 1 }] as any;
     expect(datosTicket(c).filas).toEqual([{ producto: 'Velas', cantidad: '0', precio: '$10.00', importe: '$0.00' }]);
     c.respuesta!.conceptos = [null, 3, { cantidad: 1 }] as any;
-    expect(datosTicket(c).filas).toEqual([{ producto: 'Pastel de boda', cantidad: '1', precio: '$1,500.00', importe: '$1,500.00' }]);
+    expect(datosTicket(c).filas).toEqual([]);
   });
   it('vigencia y vencida', () => {
     expect(datosTicket(base()).vigencia).toMatch(/^Vigente hasta .*2999/);
@@ -123,20 +112,31 @@ describe('datosTicket', () => {
     const d = datosTicket(c);
     expect(d.estado).toBe('vencida');
   });
-  it('no incluye dirección, teléfono del cliente ni la solicitud', () => {
-    const d = JSON.stringify(datosTicket(base({ adomicilio: true, direccion: 'Calle 1' })));
-    expect(d).not.toContain('Calle 1');
-    expect(d).not.toContain('5559999999');
-    expect(d).not.toContain('Quiero un pastel');
-    expect(d).not.toContain('Tres pisos');
+  it('domicilio vs local y sin descripción/condiciones', () => {
+    expect(datosTicket(base()).modalidad).toBe('En el local');
+    expect(datosTicket(base({ adomicilio: true, direccion: 'Calle 1' })).modalidad).toBe('A domicilio');
+    expect(JSON.stringify(datosTicket(base({ adomicilio: true, direccion: 'Calle 1' })))).not.toContain('Calle 1');
+    expect(JSON.stringify(datosTicket(base()))).not.toContain('5559999999');
     const c = base();
+    c.respuesta!.descripcion = undefined;
     c.respuesta!.condiciones = undefined;
-    expect(datosTicket(c).condiciones).toBe('');
+    const d = datosTicket(c);
+    expect(d.descripcion).toBe('');
+    expect(d.condiciones).toBe('');
   });
 });
 
 describe('dibujarTicket', () => {
-  it('dibuja tienda y total; escala a 1440 de ancho', () => {
+  const conConceptos = () => {
+    const c = base();
+    c.respuesta!.conceptos = [
+      { concepto: 'Pastel', cantidad: 2, precio: 19.99 },
+      { concepto: 'Velas', cantidad: 1, precio: 10 },
+    ];
+    c.respuesta!.precio = 49.98;
+    return c;
+  };
+  it('dibuja tienda y precio; escala a 1440 de ancho', () => {
     const ctx = ctxFalso();
     const canvas = { width: 0, height: 0 } as any;
     dibujarTicket(canvas, datosTicket(base()), null, ctx);
@@ -145,34 +145,35 @@ describe('dibujarTicket', () => {
     expect(ctx.textos).toContain('TOTAL');
     expect(canvas.width).toBe(1440);
   });
-  it('dibuja encabezados de columnas y cada renglón; nunca SUBTOTAL', () => {
-    const c = base();
-    c.respuesta!.conceptos = [
-      { concepto: 'Pastel', cantidad: 2, precio: 19.99 },
-      { concepto: 'Velas', cantidad: 1, precio: 10 },
-    ];
-    c.respuesta!.precio = 49.98;
-    const ctx = ctxFalso();
-    dibujarTicket({} as any, datosTicket(c), null, ctx);
-    for (const t of ['Producto', 'Cant.', 'Precio', 'Importe', 'Pastel', 'Velas', '$19.99', '$39.98', '$10.00', 'TOTAL', '$49.98']) expect(ctx.textos).toContain(t);
-    expect(ctx.textos).not.toContain('SUBTOTAL');
-    const uno = ctxFalso();
-    dibujarTicket({} as any, datosTicket(base()), null, uno);
-    expect(uno.textos).toContain('Pastel de boda');
-  });
-  it('no dibuja solicitud, detalle, modalidad ni estado como fila', () => {
+  it('dibuja filas, solicitud, detalle y condiciones', () => {
     const ctx = ctxFalso();
     dibujarTicket({} as any, datosTicket(base()), null, ctx);
-    for (const t of ['Solicitud', 'Detalle', 'Modalidad', 'Estado', 'Servicio']) expect(ctx.textos).not.toContain(t);
+    for (const t of ['Folio', 'Fecha', 'Cliente', 'Servicio', 'Modalidad', 'Estado', 'Solicitud', 'Detalle', 'Condiciones', 'En el local', 'Cotizada']) expect(ctx.textos).toContain(t);
   });
-  it('el alto crece con más renglones', () => {
+  it('sin conceptos no hay tabla', () => {
+    const ctx = ctxFalso();
+    dibujarTicket({} as any, datosTicket(base()), null, ctx);
+    for (const t of ['Conceptos', 'Producto', 'Cant.', 'Importe', 'SUBTOTAL']) expect(ctx.textos).not.toContain(t);
+  });
+  it('con conceptos aparece la tabla, cada renglón y el total; nunca SUBTOTAL', () => {
+    const ctx = ctxFalso();
+    dibujarTicket({} as any, datosTicket(conConceptos()), null, ctx);
+    for (const t of ['Conceptos', 'Producto', 'Cant.', 'Precio', 'Importe', 'Pastel', 'Velas', '$19.99', '$39.98', '$10.00', 'TOTAL', '$49.98', 'Solicitud']) expect(ctx.textos).toContain(t);
+    expect(ctx.textos).not.toContain('SUBTOTAL');
+  });
+  it('el alto crece con más texto y con más renglones', () => {
     const a = { width: 0, height: 0 } as any;
     const b = { width: 0, height: 0 } as any;
+    const d = { width: 0, height: 0 } as any;
+    const e = { width: 0, height: 0 } as any;
+    dibujarTicket(a, datosTicket(base({ descripcion: 'corto' })), null, ctxFalso());
+    dibujarTicket(b, datosTicket(base({ descripcion: 'palabra '.repeat(40) })), null, ctxFalso());
+    expect(b.height).toBeGreaterThan(a.height);
     const c = base();
     c.respuesta!.conceptos = Array.from({ length: 12 }, (_, i) => ({ concepto: `Concepto ${i}`, cantidad: 1, precio: 10 }));
-    dibujarTicket(a, datosTicket(base()), null, ctxFalso());
-    dibujarTicket(b, datosTicket(c), null, ctxFalso());
-    expect(b.height).toBeGreaterThan(a.height);
+    dibujarTicket(d, datosTicket(base()), null, ctxFalso());
+    dibujarTicket(e, datosTicket(c), null, ctxFalso());
+    expect(e.height).toBeGreaterThan(d.height);
   });
   it('no lanza con logo null ni con logo presente', () => {
     expect(() => dibujarTicket({} as any, datosTicket(base()), null, ctxFalso())).not.toThrow();
@@ -187,18 +188,13 @@ describe('datosTicket: etiquetas, unicode y precio', () => {
     expect(datosTicket(base({ estado: 'completada' })).estadoEtiqueta).toBe('Completada');
   });
   it('emoji al final no deja surrogate suelto', () => {
-    const suelto = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/;
-    const cond = (t: string) => {
-      const c = base();
-      c.respuesta!.condiciones = t;
-      return datosTicket(c).condiciones;
-    };
-    expect(suelto.test(cond(`${'a'.repeat(88)}😀😀😀`))).toBe(false);
-    const e = cond(`${'a'.repeat(88)}😀😀`);
-    expect(suelto.test(e)).toBe(false);
-    expect(Array.from(e).length).toBe(90);
+    const d = datosTicket(base({ descripcion: `${'a'.repeat(158)}😀😀😀` }));
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(d.solicitud)).toBe(false);
+    const e = datosTicket(base({ descripcion: `${'a'.repeat(158)}😀😀` }));
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(e.solicitud)).toBe(false);
+    expect(Array.from(e.solicitud).length).toBe(160);
   });
-  it('total enorme: la fuente usada cabe en el ancho útil', () => {
+  it('precio enorme: la fuente usada cabe en el ancho útil', () => {
     const usadas: { t: string; font: string }[] = [];
     const base2: any = { font: '', textos: [] };
     const ctx = new Proxy(base2, {
@@ -213,10 +209,30 @@ describe('datosTicket: etiquetas, unicode y precio', () => {
     c.respuesta!.precio = 123456789012345;
     const d = datosTicket(c);
     dibujarTicket({} as any, d, null, ctx as any);
-    const f = usadas.find((u) => u.t === d.total)!;
+    const f = usadas.find((u) => u.t === d.precio)!;
     const px = parseInt(/(\d+)px/.exec(f.font)![1]);
-    expect(d.total.length * px * 0.6).toBeLessThanOrEqual(640 - 150);
-    expect(px).toBeLessThan(52);
+    expect(d.precio.length * px * 0.6).toBeLessThanOrEqual(624);
+    expect(px).toBeLessThan(72);
+  });
+  it('cifras de la tabla se reducen sin bajar de 14 px', () => {
+    const usadas: { t: string; font: string }[] = [];
+    const base2: any = { font: '' };
+    const ctx = new Proxy(base2, {
+      get: (o, p) => {
+        if (p === 'measureText') return (t: string) => ({ width: t.length * parseInt(/(\d+)px/.exec(o.font)?.[1] ?? '10') * 0.6 });
+        if (p === 'fillText') return (t: string) => usadas.push({ t, font: o.font });
+        return p in o ? o[p] : () => {};
+      },
+      set: (o, p, v) => ((o[p] = v), true),
+    });
+    const c = base();
+    c.respuesta!.conceptos = [{ concepto: 'Obra', cantidad: 1, precio: 123456789012 }];
+    c.respuesta!.precio = 123456789012;
+    const d = datosTicket(c);
+    dibujarTicket({} as any, d, null, ctx as any);
+    const f = usadas.find((u) => u.t === d.filas[0].precio)!;
+    const px = parseInt(/(\d+)px/.exec(f.font)![1]);
+    expect(px).toBeLessThan(20);
     expect(px).toBeGreaterThanOrEqual(14);
   });
 });
