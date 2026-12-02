@@ -7,6 +7,7 @@ import studioRoutes from '@/modules/studio/studioRoutes'
 import serviciosRoutes from '@/modules/servicios/serviciosRoutes'
 import { guardSesion, atrasBloqueado } from './guardSesion'
 import { comportamientoDeScroll, guardarPosicion } from './scroll'
+import { instalarTrampaAtras } from './trampaAtras'
 
 const routes = [...homeRoutes, ...aboutRoutes, ...storeRoutes, ...studioRoutes, ...serviciosRoutes, ...adminRoutes];
 
@@ -60,5 +61,8 @@ router.afterEach(() => {
     /* nada */
   }
 });
+
+// «Atrás» del teléfono no saca a la tienda con sesión de su perfil (ver trampaAtras.ts)
+if (typeof window !== 'undefined') instalarTrampaAtras(router);
 
 export default router;
