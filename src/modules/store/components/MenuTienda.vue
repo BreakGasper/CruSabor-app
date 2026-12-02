@@ -123,6 +123,7 @@ export type AccionMenuTienda =
   | 'productos'
   | 'panel'
   | 'resumen'
+  | 'inventario'
   | 'servicios'
   | 'citas'
   | 'cotizaciones'
@@ -192,6 +193,7 @@ const gruposDueno = computed(() => {
   if (vendeProd.value) {
     const op: Opcion[] = [
       { accion: 'productos', icono: '📋', texto: 'Mis artículos' },
+      { accion: 'inventario', icono: '📦', texto: 'Inventario' },
       { accion: 'agregar-articulo', icono: '➕', texto: 'Agregar artículo' },
       { accion: 'pedidos', icono: '🚚', texto: 'Pedidos' },
     ];
