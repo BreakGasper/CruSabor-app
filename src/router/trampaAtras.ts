@@ -29,6 +29,13 @@ function ponerTrampa(win: Window) {
   win.history.pushState({ ...(estado || {}), [MARCA]: true }, '', win.location.href);
 }
 
+const oyentes = new Set<() => void>();
+/** Avisa cuando la persona intentó regresar («Atrás») estando en su perfil de tienda; devuelve cómo dejar de avisar */
+export function registrarAlAtras(fn: () => void): () => void {
+  oyentes.add(fn);
+  return () => oyentes.delete(fn);
+}
+
 export function instalarTrampaAtras(router: Pick<Router, 'afterEach' | 'currentRoute'>, win: Window = window): () => void {
   router.afterEach((to) => {
     if (esPerfilPropioConSesion(to)) ponerTrampa(win);
@@ -36,7 +43,9 @@ export function instalarTrampaAtras(router: Pick<Router, 'afterEach' | 'currentR
   // Tras un «Atrás» se espera a que el router termine su propio manejo y entonces se repone la trampa
   const alRegresar = () => {
     setTimeout(() => {
-      if (esPerfilPropioConSesion(router.currentRoute.value)) ponerTrampa(win);
+      if (!esPerfilPropioConSesion(router.currentRoute.value)) return;
+      ponerTrampa(win);
+      oyentes.forEach((fn) => fn());
     }, 0);
   };
   win.addEventListener('popstate', alRegresar);

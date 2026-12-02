@@ -28,5 +28,5 @@ vi.mock('vue-router', () => ({
 }));
 
 // SweetAlert2: sin DOM real; cada prueba decide la respuesta con swalMock.fire.mockResolvedValue(...)
-export const swalMock = { fire: vi.fn(async () => ({ isConfirmed: true, value: '' })) };
+export const swalMock = { fire: vi.fn(async () => ({ isConfirmed: true, value: '' })), isVisible: vi.fn(() => false) };
 vi.mock('sweetalert2', () => ({ default: swalMock }));

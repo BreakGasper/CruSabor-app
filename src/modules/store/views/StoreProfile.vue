@@ -454,7 +454,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
+import { registrarAlAtras } from '@/router/trampaAtras';
 import { useRouter, useRoute } from 'vue-router';
 import { useTiendas, type Tienda } from '@/composables/useTiendas';
 import { leerSesionTienda } from '@/composables/cuentaTienda';
@@ -878,6 +879,30 @@ function toggleMenu() {
 function goBack() {
   router.back();
 }
+
+/**
+ * «Atrás» (gesto de iPhone o botón de Android) en el perfil de la tienda con sesión: no la saca de ahí, pero pregunta
+ * si quiere cerrar sesión. Solo para la dueña o dueño; un visitante del perfil regresa normal.
+ */
+let dejarDeEscucharAtras: (() => void) | null = null;
+async function preguntarCerrarSesion() {
+  if (!esDuenoTienda.value || Swal.isVisible()) return;
+  const r = await Swal.fire({
+    icon: 'question',
+    title: '¿Quieres cerrar sesión?',
+    text: 'Saldrás de tu tienda en este teléfono.',
+    showCancelButton: true,
+    confirmButtonText: 'Sí, cerrar sesión',
+    cancelButtonText: 'No, quedarme',
+    confirmButtonColor: 'var(--color-bg-blue-ligth)',
+    reverseButtons: true,
+  });
+  if (r.isConfirmed) closeSesionTienda();
+}
+onMounted(() => {
+  dejarDeEscucharAtras = registrarAlAtras(preguntarCerrarSesion);
+});
+onBeforeUnmount(() => dejarDeEscucharAtras?.());
 
 function closeSesionTienda() {
   // 🔥 Eliminar sesión

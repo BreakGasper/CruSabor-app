@@ -219,3 +219,72 @@ describe('MenuTienda: Ventas y pedidos', () => {
     w.unmount();
   });
 });
+
+import { instalarTrampaAtras } from '@/router/trampaAtras';
+import { swalMock } from './setup';
+
+describe('Perfil: «Atrás» pregunta si quiere cerrar sesión (solo la tienda)', () => {
+  const rutaFalsa = (path: string, params: any = {}) => ({ afterEach: () => {}, currentRoute: { value: { path, params } } }) as any;
+  const atras = async () => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await new Promise((r) => setTimeout(r, 10));
+    await flushPromises();
+  };
+  const montar = async () => {
+    const w = mount(StoreProfile, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    await flushPromises();
+    return w;
+  };
+
+  it('la dueña ve «¿Quieres cerrar sesión?»; al confirmar se cierra la sesión', async () => {
+    datos({});
+    swalMock.fire.mockClear();
+    const quitar = instalarTrampaAtras(rutaFalsa('/store/profile'));
+    const w = await montar();
+    swalMock.fire.mockResolvedValueOnce({ isConfirmed: true, value: '' } as any);
+    await atras();
+    expect(swalMock.fire).toHaveBeenCalledTimes(1);
+    expect((swalMock.fire.mock.calls[0] as any[])[0].title).toBe('¿Quieres cerrar sesión?');
+    expect(localStorage.getItem('tiendas')).toBeNull();
+    expect(routerMock.push).toHaveBeenCalledWith('/store/login');
+    w.unmount();
+    quitar();
+  });
+
+  it('si elige quedarse, la sesión sigue abierta', async () => {
+    datos({});
+    swalMock.fire.mockClear();
+    const quitar = instalarTrampaAtras(rutaFalsa('/store/profile'));
+    const w = await montar();
+    swalMock.fire.mockResolvedValueOnce({ isConfirmed: false, isDismissed: true } as any);
+    await atras();
+    expect(swalMock.fire).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('tiendas')).not.toBeNull();
+    w.unmount();
+    quitar();
+  });
+
+  it('un visitante del perfil (no es su tienda) no recibe la pregunta', async () => {
+    datos({});
+    localStorage.setItem('tiendas', JSON.stringify({ id: 'otra' }));
+    swalMock.fire.mockClear();
+    const quitar = instalarTrampaAtras(rutaFalsa('/store/profile'));
+    const w = await montar();
+    await atras();
+    expect(swalMock.fire).not.toHaveBeenCalled();
+    w.unmount();
+    quitar();
+  });
+
+  it('al salir de la pantalla ya no pregunta', async () => {
+    datos({});
+    swalMock.fire.mockClear();
+    const quitar = instalarTrampaAtras(rutaFalsa('/store/profile'));
+    const w = await montar();
+    w.unmount();
+    await atras();
+    expect(swalMock.fire).not.toHaveBeenCalled();
+    quitar();
+  });
+});
