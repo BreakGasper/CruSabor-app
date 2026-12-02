@@ -124,7 +124,7 @@ flowchart LR
 
 **Inventario**: desde la campana o `/store/articles/:id` puede **pausar la venta** (sigue visible, no se compra), **dar de baja** (se oculta), **actualizar stock** (con conteo por cámara).
 
-**Inventario en tabla (`/store/inventario/:id`, menú «Inventario», solo la dueña o dueño)**: una fila por variante de cada artículo activo, con foto, estado (Agotado / Por agotarse / Ok / Sin control / Venta pausada), stock con **− / +** y campo numérico (Enter o salir del campo guarda) e interruptor **Pausar venta**. Los ajustes usan transacción (no baja de 0; ilimitado y bajo pedido no se tocan). Filtros: buscador y chips Todos / Por agotarse / Agotados / Pausados.
+**Inventario en tabla (`/store/inventario/:id`, menú «Inventario», solo la dueña o dueño)**: una fila por variante de cada artículo activo, con foto, estado (Agotado / Por agotarse / Ok / Sin control / Venta pausada), stock con **− / +** y campo numérico (Enter o salir del campo guarda) e interruptor **Pausar venta**. Los ajustes y el valor escrito a mano usan transacción (no baja de 0; ilimitado y bajo pedido no se tocan, y fijar en una variante ilimitada da error). `tieneStock` significa «la variante lleva control de stock», no «hay piezas»: llegar a 0 no lo apaga. Filtros: buscador y chips Todos / Por agotarse / Agotados / Pausados.
 
 **Promociones (`/store/promociones/:id`)**: descuento con vigencia sobre artículos ya publicados; salen en «Destacados» de la portada mientras duren.
 

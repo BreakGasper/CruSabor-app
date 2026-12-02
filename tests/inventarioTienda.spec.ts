@@ -9,7 +9,7 @@ import { ajustarStockVariante, fijarStockVariante } from '@/composables/useArtic
 
 const T = 't1';
 const stubs = { FontAwesomeIcon: true, PageHeader: true };
-const v = (stock: number, extra: any = {}) => ({ stock, tieneStock: stock > 0, estatus: true, sku: '', ...extra });
+const v = (stock: number, extra: any = {}) => ({ stock, tieneStock: stock >= 0, estatus: true, sku: '', ...extra });
 
 function datos() {
   __reset({
@@ -60,7 +60,7 @@ describe('InventarioTienda', () => {
     expect(menos0.attributes('disabled')).toBeDefined();
     expect(await ajustarStockVariante('a1', 1, -1, T)).toBe(0);
     expect(__getAt('articulos/a1/variantes/1/stock')).toBe(0);
-    expect(__getAt('articulos/a1/variantes/1/tieneStock')).toBe(false);
+    expect(__getAt('articulos/a1/variantes/1/tieneStock')).toBe(true); // 0 piezas sigue siendo controlada
     await ajustarStockVariante('a1', 1, 1, T);
     expect(__getAt('articulos/a1/variantes/1/tieneStock')).toBe(true);
     // ilimitado
@@ -89,6 +89,26 @@ describe('InventarioTienda', () => {
     await flushPromises();
     expect(w.get('[role="alert"]').text()).toContain('Galleta');
     expect(__getAt('articulos/a2/variantes/0/stock')).toBe(9);
+    w.unmount();
+  });
+
+  it('fijar stock 0 conserva tieneStock y rechaza ilimitadas o inexistentes', async () => {
+    expect(await fijarStockVariante('a2', 0, 0, T)).toBe(0);
+    expect(__getAt('articulos/a2/variantes/0/stock')).toBe(0);
+    expect(__getAt('articulos/a2/variantes/0/tieneStock')).toBe(true);
+    await expect(fijarStockVariante('a3', 0, 4, T)).rejects.toThrow(/control de stock/);
+    await expect(fijarStockVariante('a2', 5, 4, T)).rejects.toThrow(/control de stock/);
+    expect(__getAt('articulos/a3/variantes/0/stock')).toBe(-1);
+  });
+
+  it('variantes como objeto con hueco usan la clave real', async () => {
+    __reset({ articulos: { h1: { nombre: 'Hueco', tiendaId: T, variantes: { 0: v(3), 2: v(4) } }, h2: { nombre: 'SinVar', tiendaId: T } } });
+    const w = await montar();
+    expect(w.findAll('[data-testid="fila-inventario"]')).toHaveLength(2);
+    await fila(w, 'Hueco', 1).get('[data-testid="mas"]').trigger('click');
+    await flushPromises();
+    expect(__getAt('articulos/h1/variantes/2/stock')).toBe(5);
+    expect(__getAt('articulos/h1/variantes/0/stock')).toBe(3);
     w.unmount();
   });
 

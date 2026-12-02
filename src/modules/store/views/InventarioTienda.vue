@@ -198,11 +198,15 @@ function estadoDe(pausada: boolean, controlado: boolean, stock: number): Estado 
 const todas = computed<Fila[]>(() => {
   const filas: Fila[] = [];
   for (const a of articulos.value) {
-    const lista: any[] = Array.isArray(a.variantes) ? a.variantes : Object.values(a.variantes || {});
-    const variantes = lista.length ? lista : [{}];
+    const origen: any = a.variantes || {};
+    // Con huecos Firebase devuelve un objeto: el índice real es la CLAVE, no la posición
+    const entradas: [number, any][] = (Array.isArray(origen) ? origen.map((v, i) => [i, v]) : Object.entries(origen).map(([k, v]) => [Number(k), v]))
+      .filter(([i, v]: any) => Number.isInteger(i) && i >= 0 && v && typeof v === 'object') as [number, any][];
+    if (!entradas.length) continue; // sin variantes: no hay stock que controlar
+    const lista = entradas.map(([, v]) => v);
     const pausada = a.ventaPausada === true;
     const porPedido = a.porPedido === true;
-    variantes.forEach((v, indice) => {
+    entradas.forEach(([indice, v]) => {
       const n = Number(v?.stock);
       const controlado = !porPedido && Number.isFinite(n) && n !== -1 && v?.stock !== undefined && v?.stock !== null;
       const detalle = [

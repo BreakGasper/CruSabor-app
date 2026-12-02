@@ -166,11 +166,6 @@ async function verificarArticuloDeTienda(articuloId: string, tiendaId: string) {
   if (!snap.exists() || snap.val() !== tiendaId) throw new Error("Este artículo no pertenece a tu tienda.");
 }
 
-/** `tieneStock` sigue a las piezas (>0), igual que al publicar */
-async function sincronizarTieneStock(articuloId: string, indice: number, stock: number) {
-  await update(dbRef(db, `articulos/${articuloId}`), { [`variantes/${indice}/tieneStock`]: stock > 0 });
-}
-
 /**
  * Suma o resta piezas a una variante con transacción (no pisa ventas simultáneas).
  * No baja de 0 y no toca las ilimitadas (-1) ni las sin número.
@@ -191,7 +186,6 @@ export async function ajustarStockVariante(
   });
   if (!res.committed) return null;
   const nuevo = Number(res.snapshot.val());
-  await sincronizarTieneStock(articuloId, indice, nuevo);
   return nuevo;
 }
 
@@ -207,10 +201,14 @@ export async function fijarStockVariante(
   if (n > STOCK_MAXIMO) throw new Error(`El máximo es ${STOCK_MAXIMO} piezas.`);
   if (!Number.isInteger(indice) || indice < 0) throw new Error("Variante no válida.");
   await verificarArticuloDeTienda(articuloId, tiendaId);
-  await update(dbRef(db, `articulos/${articuloId}`), {
-    [`variantes/${indice}/stock`]: n,
-    [`variantes/${indice}/tieneStock`]: n > 0,
+  const res = await runTransaction(dbRef(db, `articulos/${articuloId}/variantes/${indice}/stock`), (actual) => {
+    if (typeof actual !== "number" || !Number.isFinite(actual) || actual === -1) return; // aborta
+    return n;
   });
+  if (!res.committed) throw new Error("Esta variante no existe o no lleva control de stock (ilimitada).");
+  // `tieneStock` = la variante lleva control de stock (no "hay piezas"): nunca baja a false
+  const marca = dbRef(db, `articulos/${articuloId}/variantes/${indice}/tieneStock`);
+  if ((await get(marca)).val() !== true) await update(dbRef(db, `articulos/${articuloId}`), { [`variantes/${indice}/tieneStock`]: true });
   return n;
 }
 
