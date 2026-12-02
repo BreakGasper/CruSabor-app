@@ -1,4 +1,4 @@
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { db, type TiendaFavoritaItem } from '../index';
 import type { Tienda } from '@/composables/useTiendas';
@@ -25,6 +25,9 @@ export function useTiendasFavoritas() {
     );
     favoritasIds.value = lista.map((t) => t.tiendaId);
   };
+
+  /** Tiendas que sigue el usuario actual (vacío sin sesión). */
+  const tiendasSeguidas = computed(() => new Set(favoritasIds.value));
 
   const esFavorita = (tiendaId?: string) =>
     !!tiendaId && favoritasIds.value.includes(tiendaId);
@@ -108,5 +111,5 @@ export function useTiendasFavoritas() {
     (id) => cargar(id),
   );
 
-  return { favoritas, favoritasIds, esFavorita, toggle, cargar, sincronizar };
+  return { favoritas, favoritasIds, tiendasSeguidas, esFavorita, toggle, cargar, sincronizar };
 }

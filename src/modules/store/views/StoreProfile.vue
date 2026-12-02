@@ -18,10 +18,14 @@
           v-if="!esDuenoTienda"
           class="fav-store-btn"
           :class="{ active: esFavorita(store.tiendaId) }"
-          :title="esFavorita(store.tiendaId) ? 'Quitar de favoritos' : 'Agregar a favoritos'"
+          :title="esFavorita(store.tiendaId) ? 'Dejar de seguir' : 'Seguir tienda'"
+          :aria-pressed="esFavorita(store.tiendaId)"
+          :aria-label="`Seguir tienda ${store.nombreTienda}`"
+          data-testid="seguir-tienda"
           @click="toggleFavorita(store)"
         >
           <FontAwesomeIcon :icon="esFavorita(store.tiendaId) ? ['fas', 'heart'] : ['far', 'heart']" />
+          <span class="fav-texto">{{ esFavorita(store.tiendaId) ? 'Siguiendo' : 'Seguir' }}</span>
         </button>
         <div v-if="store.bannerUrl" class="banner-carousel">
           <img :src="store.bannerUrl" class="banner-img" alt="Gallery" />
@@ -1661,18 +1665,19 @@ body {
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 40px;
+  min-width: 118px; /* cabe «Siguiendo»: no cambia de ancho al alternar */
   height: 40px;
-  border-radius: 50%;
+  border-radius: 999px;
   border: none;
   background: rgba(255, 255, 255, 0.92);
   color: #b5bcc6;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   cursor: pointer;
   z-index: 12;
-  padding: 0;
+  padding: 0 14px;
   font-size: 1.05rem;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
   transition: transform 0.2s, color 0.2s;
@@ -1682,7 +1687,13 @@ body {
   color: #e74c3c;
 }
 .fav-store-btn:hover {
-  transform: scale(1.08);
+  transform: none; /* el botón con texto no debe crecer al pasar el cursor */
+}
+.fav-store-btn .fav-texto {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #333;
+  white-space: nowrap;
 }
 
 /* ===== Productos de la tienda ===== */
