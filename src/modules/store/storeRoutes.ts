@@ -27,6 +27,12 @@ export default [
     props: true,
   },
   {
+    path: '/store/resumen/:id', // Ventas y pedidos de la tienda (solo la dueña o dueño)
+    component: () => import('./views/ResumenTienda.vue'),
+    name: 'storeResumen',
+    props: true,
+  },
+  {
     path: '/store/promociones/:id', // Descuentos con vigencia sobre artículos ya publicados
     component: () => import('./views/PromocionesTienda.vue'),
     name: 'storePromociones',

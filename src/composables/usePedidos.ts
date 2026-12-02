@@ -793,12 +793,16 @@ export async function getPedidosByProveedor(idTienda: string): Promise<Pedido[]>
 }
 
 /** Suscripción en vivo a los pedidos de una tienda (sustituye al polling) */
-export function suscribirPedidosProveedor(idTienda: string, cb: (pedidos: Pedido[]) => void): Unsubscribe {
-  return onValue(dbRef(db, 'pedidos'), (snap) => {
-    const lista = filtrarPorTienda(snapshotToLista(snap.exists() ? snap.val() : null), idTienda);
-    cb(lista);
-    void expirarPedidosSinAtender(lista); // si cancela algo, la suscripción vuelve a avisar
-  });
+export function suscribirPedidosProveedor(idTienda: string, cb: (pedidos: Pedido[]) => void, onError?: (e: Error) => void): Unsubscribe {
+  return onValue(
+    dbRef(db, 'pedidos'),
+    (snap) => {
+      const lista = filtrarPorTienda(snapshotToLista(snap.exists() ? snap.val() : null), idTienda);
+      cb(lista);
+      void expirarPedidosSinAtender(lista); // si cancela algo, la suscripción vuelve a avisar
+    },
+    (e) => onError?.(e), // Firebase cancela el listener al fallar (permisos, red): se avisa para poder reintentar
+  );
 }
 
 function filtrarPorTienda(lista: Pedido[], idTienda: string) {

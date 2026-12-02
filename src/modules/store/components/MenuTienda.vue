@@ -122,6 +122,7 @@ export type AccionMenuTienda =
   | 'estudio'
   | 'productos'
   | 'panel'
+  | 'resumen'
   | 'servicios'
   | 'citas'
   | 'cotizaciones'
@@ -186,6 +187,8 @@ const gruposDueno = computed(() => {
       ],
     },
   ];
+  // Ventas y pedidos: solo si la tienda vende productos (una tienda de solo servicios no tiene pedidos)
+  if (vendeProd.value) grupos[0].opciones.push({ accion: 'resumen', icono: '📈', texto: 'Ventas y pedidos' });
   if (vendeProd.value) {
     const op: Opcion[] = [
       { accion: 'productos', icono: '📋', texto: 'Mis artículos' },

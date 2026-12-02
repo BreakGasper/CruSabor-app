@@ -1,4 +1,4 @@
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, shallowRef, computed, watch, toValue, onMounted, onUnmounted, type Ref, type ComputedRef, type ShallowRef, type MaybeRefOrGetter } from 'vue';
 import { db } from '@/firebase';
 import { ref as dbRef, onValue, type Unsubscribe } from '@/services/baseDatos';
 import { suscribirPedidosProveedor, estatusDeTienda, tiendasDelPedido, type Pedido } from '@/composables/usePedidos';
@@ -45,33 +45,130 @@ export const cotizacionesSinResponder = <T extends Pick<Cotizacion, 'estado'>>(l
 export const citasSinConfirmar = <T extends Pick<Cita, 'estado' | 'fecha'>>(l: T[], hoy: string = ahoraEnZona().fecha): T[] =>
   l.filter((c) => c.estado === 'pendiente' && c.fecha >= hoy);
 
-export function useAlertasTienda(tiendaId: string) {
-  const pedidos = ref<Pedido[]>([]);
-  const articulos = ref<Producto[]>([]);
-  let offPedidos: Unsubscribe | null = null;
-  let offArticulos: Unsubscribe | null = null;
+/**
+ * Suscripciones compartidas por tienda: el perfil, la campana y cualquier otra pantalla que pida los pedidos o los
+ * artículos de la misma tienda reutilizan UN solo listener (con conteo de usos, como useRelojMinuto) en lugar de
+ * descargar de nuevo el nodo completo. Se abre con el primer uso y se cierra al soltar el último; la última lista
+ * se conserva (una entrada por tienda) para que al volver no parpadee a 0 mientras llega el nuevo snapshot.
+ * Si el listener falla se marca `error`, se conserva el último dato y se vuelve a abrir al retomarlo o con `reintentar`.
+ */
+type Abrir<T> = (id: string, set: (v: T[]) => void, onError: (e: Error) => void) => Unsubscribe;
+interface Canal<T> {
+  datos: ShallowRef<T[]>;
+  error: Ref<boolean>;
+  usos: number;
+  off: Unsubscribe | null;
+  abrir: () => void;
+}
+type Canales<T> = Map<string, Canal<T>>;
 
-  onMounted(() => {
-    if (!tiendaId) return;
-    offPedidos = suscribirPedidosProveedor(tiendaId, (lista) => (pedidos.value = lista));
-    offArticulos = onValue(dbRef(db, 'articulos'), (snap) => {
+function tomarCanal<T>(canales: Canales<T>, id: string, abrir: Abrir<T>): Canal<T> {
+  let c = canales.get(id);
+  if (!c) {
+    const nuevo: Canal<T> = {
+      datos: shallowRef<T[]>([]),
+      error: ref(false),
+      usos: 0,
+      off: null,
+      abrir: () => {
+        nuevo.off?.();
+        nuevo.off = null;
+        let fallo = false;
+        nuevo.off = abrir(
+          id,
+          (v) => {
+            nuevo.datos.value = v;
+            nuevo.error.value = false;
+          },
+          (e) => {
+            console.error('Error en la suscripción compartida:', e);
+            fallo = true;
+            nuevo.error.value = true; // se conserva el último dato conocido
+            nuevo.off?.();
+            nuevo.off = null;
+          },
+        );
+        if (fallo) {
+          // el error llegó antes de que `abrir` devolviera su función de cierre
+          nuevo.off?.();
+          nuevo.off = null;
+        }
+      },
+    };
+    c = nuevo;
+    canales.set(id, c);
+  }
+  if (c.usos++ === 0 || (c.error.value && !c.off)) c.abrir();
+  return c;
+}
+
+function soltarCanal<T>(canales: Canales<T>, id: string) {
+  const c = canales.get(id);
+  if (!c) return;
+  if (--c.usos <= 0) {
+    c.usos = 0;
+    c.off?.();
+    c.off = null; // la lista se queda como caché
+  }
+}
+
+const canalesPedidos: Canales<Pedido> = new Map();
+const canalesArticulos: Canales<Producto> = new Map();
+
+const abrirPedidos: Abrir<Pedido> = (id, set, onError) => suscribirPedidosProveedor(id, set, onError);
+const abrirArticulos: Abrir<Producto> = (id, set, onError) =>
+  onValue(
+    dbRef(db, 'articulos'),
+    (snap) => {
       const data = (snap.val() as Record<string, any>) || {};
-      articulos.value = Object.entries(data)
-        .filter(([, a]) => String(a?.tiendaId) === String(tiendaId))
-        .map(([id, a]) => ({ ...a, articuloId: id }) as Producto);
-    });
+      set(
+        Object.entries(data)
+          .filter(([, a]) => String(a?.tiendaId) === String(id))
+          .map(([id2, a]) => ({ ...a, articuloId: id2 }) as Producto),
+      );
+    },
+    (e) => onError(e),
+  );
+
+/** Usa un canal compartido mientras el componente está montado; `tiendaId` puede ser un valor o un getter (vacío = sin suscripción) */
+function usarCanalCompartido<T>(canales: Canales<T>, abrir: Abrir<T>, tiendaId: MaybeRefOrGetter<string | undefined | null>) {
+  const canal = shallowRef<Canal<T> | null>(null);
+  let actual = '';
+  const cambiar = (id: string) => {
+    if (id === actual) return;
+    if (actual) soltarCanal(canales, actual);
+    actual = id;
+    canal.value = id ? tomarCanal(canales, id, abrir) : null;
+  };
+  onMounted(() => {
+    cambiar(toValue(tiendaId) || '');
+    watch(() => toValue(tiendaId) || '', cambiar);
   });
-  onUnmounted(() => {
-    offPedidos?.();
-    offArticulos?.();
-  });
+  onUnmounted(() => cambiar(''));
+  const datos: ComputedRef<T[]> = computed(() => canal.value?.datos.value ?? []);
+  const error = computed(() => canal.value?.error.value ?? false);
+  const reintentar = () => {
+    if (canal.value && !canal.value.off) canal.value.abrir();
+  };
+  return { datos, error, reintentar };
+}
+
+/** Pedidos de la tienda en vivo (suscripción compartida). `error` = la descarga falló (se conserva el último dato) */
+export function usePedidosDeTienda(tiendaId: MaybeRefOrGetter<string | undefined | null>) {
+  const { datos: pedidos, error, reintentar } = usarCanalCompartido(canalesPedidos, abrirPedidos, tiendaId);
+  const pedidosSinAtender = computed(() => pedidosSinAtenderDe(pedidos.value, toValue(tiendaId) || ''));
+  return { pedidos, pedidosSinAtender, error, reintentar };
+}
+
+export function useAlertasTienda(tiendaId: string) {
+  const { pedidos, pedidosSinAtender } = usePedidosDeTienda(tiendaId);
+  const { datos: articulos } = usarCanalCompartido(canalesArticulos, abrirArticulos, tiendaId);
 
   const { cotizaciones } = useCotizacionesTienda(() => tiendaId);
   const { citas } = useCitasTienda(() => tiendaId);
   const cotizacionesPendientes = computed(() => cotizacionesSinResponder(cotizaciones.value));
   const citasPendientes = computed(() => citasSinConfirmar(citas.value));
 
-  const pedidosSinAtender = computed(() => pedidosSinAtenderDe(pedidos.value, tiendaId));
   const alertasStock = computed(() => alertasDeStock(articulos.value));
   const agotados = computed(() => alertasStock.value.filter((a) => a.stock.estado === 'agotado'));
   const porAgotarse = computed(() => alertasStock.value.filter((a) => a.stock.estado === 'bajo'));

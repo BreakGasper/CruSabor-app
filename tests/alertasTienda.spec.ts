@@ -2,9 +2,9 @@
  * Campana de la tienda: pedidos por atender y alertas de stock; pausar venta y dar de baja
  * artículos, y su efecto en catálogo, carrito y pedido.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
-import { __reset, __getAt } from './mocks/firebaseDb';
+import { __reset, __getAt, onValue } from './mocks/firebaseDb';
 import { flush, withSetup } from './helpers';
 import { routerMock, swalMock } from './setup';
 import { sessionUser } from '@/utils/sessionUser';
@@ -19,7 +19,7 @@ import {
   useArticulos,
   UMBRAL_STOCK_BAJO,
 } from '@/composables/useArticulos';
-import { alertasDeStock, pedidosSinAtenderDe, useAlertasTienda } from '@/composables/useAlertasTienda';
+import { alertasDeStock, pedidosSinAtenderDe, useAlertasTienda, usePedidosDeTienda } from '@/composables/useAlertasTienda';
 import { guardarPedidos, ArticuloNoDisponibleError, type Pedido } from '@/composables/usePedidos';
 import { useCarritoRapido } from '@/db/composables/useCarritoRapido';
 import { __setControlPorTienda } from '@/composables/useMembresia';
@@ -89,6 +89,44 @@ describe('Reglas de stock', () => {
     expect(result.porAgotarse.value).toHaveLength(1);
     expect(result.total.value).toBe(3);
     unmount();
+  });
+});
+
+describe('Suscripción compartida de pedidos', () => {
+  it('conserva el último dato al soltar el último uso y lo refresca al reabrir', async () => {
+    const a = withSetup(() => usePedidosDeTienda(T));
+    await flush();
+    expect(a.result.pedidosSinAtender.value).toHaveLength(1);
+    a.unmount();
+    const b = withSetup(() => usePedidosDeTienda(T));
+    // antes de que llegue algo nuevo, ya hay lista (sin parpadeo a 0)
+    expect(b.result.pedidos.value.length).toBeGreaterThan(0);
+    b.unmount();
+  });
+
+  it('si el listener falla conserva el dato, marca error y reintentar vuelve a abrir', async () => {
+    const T2 = 'tienda-err';
+    __reset({ pedidos: { x: { estatus: 'Preparacion', estatusPorTienda: { [T2]: 'Preparacion' }, fecha_creacion: new Date().toISOString(), items: [{ id_articulo: 'a', nombreProducto: 'a', precio: 1, cantidad: 1, proveedor: T2 }] } } });
+    const a = withSetup(() => usePedidosDeTienda(T2));
+    await flush();
+    expect(a.result.pedidosSinAtender.value).toHaveLength(1);
+    expect(a.result.error.value).toBe(false);
+    a.unmount();
+
+    (onValue as any).mockImplementationOnce((_r: any, _cb: any, err: (e: Error) => void) => {
+      err(new Error('red'));
+      return () => {};
+    });
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const b = withSetup(() => usePedidosDeTienda(T2));
+    await flush();
+    expect(b.result.error.value).toBe(true);
+    expect(b.result.pedidosSinAtender.value).toHaveLength(1); // último dato conocido, no «sin pendientes»
+    b.result.reintentar();
+    await flush();
+    expect(b.result.error.value).toBe(false);
+    errorLog.mockRestore();
+    b.unmount();
   });
 });
 
