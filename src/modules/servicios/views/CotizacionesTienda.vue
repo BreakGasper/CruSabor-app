@@ -8,6 +8,43 @@
     </main>
 
     <main v-else class="contenido">
+      <div class="vistas" role="group" aria-label="Vista">
+        <button type="button" class="vista-btn" :class="{ on: vista === 'lista' }" data-vista="lista" :aria-pressed="vista === 'lista'" @click="cambiarVista('lista')">Lista</button>
+        <button type="button" class="vista-btn" :class="{ on: vista === 'tablero' }" data-vista="tablero" :aria-pressed="vista === 'tablero'" @click="cambiarVista('tablero')">Tablero</button>
+      </div>
+
+      <p v-if="vista === 'tablero' && cargando" class="vacio">Cargando…</p>
+      <div v-else-if="vista === 'tablero'" class="tablero" data-testid="tablero">
+        <section v-for="col in tablero" :key="col.id" class="columna" :data-columna="col.id">
+          <h3 class="col-cab">
+            <button v-if="col.id === 'cerradas'" type="button" class="col-toggle" :aria-expanded="verCerradas" data-testid="toggle-cerradas" @click="verCerradas = !verCerradas">
+              {{ verCerradas ? '▾' : '▸' }} {{ col.texto }}
+            </button>
+            <template v-else>{{ col.texto }}</template>
+            <span class="cuenta" data-testid="cuenta-columna">{{ col.items.length }}</span>
+          </h3>
+          <template v-if="col.id !== 'cerradas' || verCerradas">
+            <p v-if="!col.items.length" class="col-vacia">Sin solicitudes</p>
+            <article v-for="c in col.items" :key="c.id" class="cot tarjeta" :data-cotizacion="c.id">
+              <header class="cot-cab">
+                <div class="cot-titulo">
+                  <strong>{{ c.clienteNombre || 'Cliente' }}</strong>
+                  <small>{{ c.servicioNombre }}</small>
+                </div>
+                <InsigniaEstado :tono="TONO_COTIZACION[efectivo(c)]" :texto="ETIQUETA_COTIZACION[efectivo(c)]" />
+              </header>
+              <small class="fecha-t">{{ fechaHoraCorta(c.creadaEn) }}<template v-if="c.fechaTentativa"> · 📅 {{ fechaCorta(c.fechaTentativa) }}</template></small>
+              <strong v-if="c.respuesta" class="precio" data-testid="precio-tarjeta">{{ dinero(c.respuesta.precio) }}</strong>
+              <div class="acciones">
+                <button v-for="a in accionesDe(c)" :key="a.estado" type="button" class="btn" :class="a.clase" :data-accion="a.estado" @click="a.hacer(c)">{{ a.texto }}</button>
+                <a v-if="enlaceWa(c)" :href="enlaceWa(c)" target="_blank" rel="noopener" class="btn wa">WhatsApp</a>
+              </div>
+            </article>
+          </template>
+        </section>
+      </div>
+
+      <template v-else>
       <nav class="filtros" aria-label="Filtrar cotizaciones">
         <button v-for="f in FILTROS" :key="f.id" type="button" class="filtro" :class="{ on: filtro === f.id }" :data-filtro="f.id" @click="filtro = f.id">
           {{ f.texto }}<span class="cuenta">{{ cuentaDe(f.id) }}</span>
@@ -58,6 +95,7 @@
           </div>
         </li>
       </ul>
+      </template>
     </main>
 
     <ResponderCotizacionModal :visible="!!respondiendo" :cotizacion="respondiendo" @close="respondiendo = null" @saved="respondiendo = null" />
@@ -74,12 +112,14 @@ import InsigniaEstado from '../components/InsigniaEstado.vue';
 import BotonTicketCotizacion from '../components/BotonTicketCotizacion.vue';
 import ResponderCotizacionModal from '../components/ResponderCotizacionModal.vue';
 import { ahoraEnZona } from '../disponibilidad';
+import { useRelojMinuto } from '@/composables/useRelojMinuto';
 import { ETIQUETA_COTIZACION, TONO_COTIZACION, accionesDeCotizacion, estadoEfectivoCotizacion } from '../estados';
 import { esDuenoDeTienda } from '../sesion';
 import { ErrorServicio, mensajeError } from '../catalogo';
 import { completarCotizacion, enlaceWhatsappCotizacion, marcarEnRevision, rechazarComoTienda, useCotizacionesTienda } from '../cotizaciones';
 import { normalizarConceptos } from '../conceptos';
 import { dinero, fechaCorta, fechaHoraCorta } from '../formato';
+import { agruparTablero } from '../tableroCotizaciones';
 import type { Cotizacion, EstadoCotizacion } from '../tipos';
 
 const route = useRoute();
@@ -105,6 +145,28 @@ const GRUPO: Record<FiltroId, EstadoCotizacion[] | null> = {
 };
 const filtro = ref<FiltroId>('todas');
 const respondiendo = ref<Cotizacion | null>(null);
+
+const CLAVE_VISTA = 'servicios.cotizaciones.vista';
+type Vista = 'lista' | 'tablero';
+function leerVista(): Vista {
+  try {
+    return localStorage.getItem(CLAVE_VISTA) === 'tablero' ? 'tablero' : 'lista';
+  } catch {
+    return 'lista';
+  }
+}
+const vista = ref<Vista>(leerVista());
+function cambiarVista(v: Vista) {
+  vista.value = v;
+  try {
+    localStorage.setItem(CLAVE_VISTA, v);
+  } catch {
+    /* sin almacenamiento: no pasa nada */
+  }
+}
+const verCerradas = ref(false);
+const reloj = useRelojMinuto();
+const tablero = computed(() => (reloj.value, agruparTablero(cotizaciones.value, ahoraEnZona().fecha)));
 
 const efectivo = (c: Cotizacion) => estadoEfectivoCotizacion(c, ahoraEnZona().fecha);
 const enGrupo = (c: Cotizacion, f: FiltroId) => !GRUPO[f] || GRUPO[f]!.includes(efectivo(c));
@@ -158,8 +220,8 @@ function accionesDe(c: Cotizacion) {
 .vacio { color: var(--text-muted); line-height: 1.5; margin: 14px 0; }
 .filtros { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
 .filtros::-webkit-scrollbar { display: none; }
-.filtro { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
-.filtro.on { border-color: var(--brand-blue-text); background: var(--brand-blue-soft); color: var(--brand-blue-text); }
+.filtro, .vista-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.filtro.on, .vista-btn.on { border-color: var(--brand-blue-text); background: var(--brand-blue-soft); color: var(--brand-blue-text); }
 .cuenta { padding: 0 7px; border-radius: 999px; background: var(--surface-2); color: var(--text); font-size: 0.75rem; }
 .lista { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .cot { padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
@@ -174,6 +236,15 @@ function accionesDe(c: Cotizacion) {
 .respuesta strong { color: var(--brand-blue-text); font-size: 1.1rem; }
 .respuesta .cond, .respuesta small { color: var(--text-muted); }
 .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.vistas { display: flex; gap: 8px; margin-bottom: 10px; }
+.tablero { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 0 10px; margin-top: 6px; }
+.columna { flex: 0 0 85%; max-width: 320px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); align-self: flex-start; }
+.col-cab { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.95rem; }
+.col-toggle { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+.col-vacia { margin: 0; color: var(--text-muted); font-size: 0.8rem; }
+.tarjeta { padding: 12px; gap: 8px; }
+.fecha-t { color: var(--text-muted); }
+.precio { color: var(--brand-blue-text); font-size: 1.05rem; }
 .btn { padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; text-decoration: none; }
 .btn.pri { border-color: transparent; background: var(--color-bg-blue-ligth); color: var(--on-primary); }
 .btn.peligro { border-color: transparent; background: var(--peligro-fondo); color: var(--peligro-texto); }
