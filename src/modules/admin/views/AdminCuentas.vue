@@ -6,6 +6,7 @@
       <div class="tabs-cuentas">
         <button type="button" class="tab-cuenta" :class="{ active: vista === 'admins' }" @click="vista = 'admins'">Administradores</button>
         <button type="button" class="tab-cuenta" :class="{ active: vista === 'clientes' }" @click="abrirClientes">Clientes</button>
+        <button type="button" class="tab-cuenta" :class="{ active: vista === 'tiendas' }" data-testid="tab-tiendas" @click="abrirTiendas">Tiendas</button>
       </div>
 
       <template v-if="vista === 'admins'">
@@ -59,7 +60,7 @@
       </template>
 
       <!-- ============ CLIENTES ============ -->
-      <section v-else class="clientes">
+      <section v-else-if="vista === 'clientes'" class="clientes">
         <h1 class="page-title">Cuentas de clientes</h1>
         <p class="page-hint">Aquí ves a todos los clientes registrados. Usa el buscador para encontrar a uno y ayudarlo: restablecer su contraseña o corregir su nombre/correo.</p>
         <input
@@ -91,6 +92,33 @@
         </button>
         </template>
       </section>
+
+      <!-- ============ USUARIOS DE TIENDAS ============ -->
+      <section v-else class="clientes" data-testid="usuarios-tienda">
+        <h1 class="page-title">Usuarios de tiendas</h1>
+        <p class="page-hint">Cuentas con las que entran las tiendas (celular + contraseña). Si una tienda olvidó su contraseña, restablécela aquí; se actualiza para todas las tiendas de ese celular.</p>
+        <input v-model="qTienda" type="search" class="buscar-cliente" placeholder="Buscar por tienda, celular o correo..." @input="buscarTiendasDebounced" />
+        <p v-if="buscandoTiendas" class="empty">Buscando...</p>
+        <p v-else-if="!tiendas.length" class="empty">{{ qTienda ? 'Sin resultados.' : 'Todavía no hay tiendas registradas.' }}</p>
+        <template v-else>
+        <p class="page-hint" data-testid="total-tiendas">{{ tiendas.length }} {{ tiendas.length === 1 ? 'tienda' : 'tiendas' }}<span v-if="qTienda"> que coinciden</span></p>
+        <ul class="lista">
+          <li v-for="t in tiendasVisibles" :key="t.id" class="fila">
+            <div class="icono admin">{{ inicial(t.nombreTienda) }}</div>
+            <div class="info">
+              <p class="nombre">{{ t.nombreTienda || '(sin nombre)' }}</p>
+              <p class="desc">📱 {{ formatTelefono(t.telefono) }}<span v-if="t.email"> · ✉️ {{ t.email }}</span></p>
+            </div>
+            <div class="acciones">
+              <button type="button" class="btn btn-activar" @click="resetTiendaPassword(t)">Restablecer contraseña</button>
+            </div>
+          </li>
+        </ul>
+        <button v-if="tiendas.length > tiendasVisibles.length" type="button" class="btn btn-editar" data-testid="ver-mas-tiendas" @click="mostrarTiendas += 30">
+          Ver más ({{ tiendas.length - tiendasVisibles.length }} restantes)
+        </button>
+        </template>
+      </section>
     </main>
 
     <AdminCuentaModal :visible="modalVisible" :admin="adminEdit" :creado-por="sesion?.id" @close="modalVisible = false" @saved="onGuardada" />
@@ -102,11 +130,13 @@ import { ref, computed } from 'vue';
 import Swal from 'sweetalert2';
 import AdminTopbar from '../components/AdminTopbar.vue';
 import AdminCuentaModal from '../components/AdminCuentaModal.vue';
+import { errorLongitudPassword } from '@/composables/usePassword';
 import { sessionAdmin } from '@/utils/sessionAdmin';
 import { useAdminsEnVivo, actualizarAdmin, motivoBloqueoCambio, ROL_LABEL, type Admin, type RolAdmin } from '@/composables/useAdmin';
+import { buscarUsuariosTienda, restablecerPasswordTienda, type UsuarioTiendaAdmin } from '@/composables/useAdminUsuariosTienda';
 import { buscarClientes, restablecerPasswordCliente, actualizarClienteAdmin, type ClienteAdmin } from '@/composables/useAdminClientes';
 
-const vista = ref<'admins' | 'clientes'>('admins');
+const vista = ref<'admins' | 'clientes' | 'tiendas'>('admins');
 const sesion = computed(() => sessionAdmin.value);
 const soySuper = computed(() => sesion.value?.rol === 'superadmin');
 const { admins, cargando } = useAdminsEnVivo();
@@ -170,6 +200,58 @@ function buscarClientesDebounced() {
   clearTimeout(tBuscar);
   buscandoClientes.value = true;
   tBuscar = setTimeout(refrescarClientes, 350);
+}
+
+/* ---------- Usuarios de tiendas ---------- */
+const qTienda = ref('');
+const tiendas = ref<UsuarioTiendaAdmin[]>([]);
+const buscandoTiendas = ref(false);
+const mostrarTiendas = ref(30);
+const tiendasVisibles = computed(() => tiendas.value.slice(0, mostrarTiendas.value));
+let tBuscarT: ReturnType<typeof setTimeout> | undefined;
+
+async function refrescarTiendas() {
+  try {
+    tiendas.value = await buscarUsuariosTienda(qTienda.value.trim());
+  } catch {
+    tiendas.value = [];
+  }
+  mostrarTiendas.value = 30;
+  buscandoTiendas.value = false;
+}
+function abrirTiendas() {
+  vista.value = 'tiendas';
+  buscandoTiendas.value = true;
+  refrescarTiendas();
+}
+function buscarTiendasDebounced() {
+  clearTimeout(tBuscarT);
+  buscandoTiendas.value = true;
+  tBuscarT = setTimeout(refrescarTiendas, 350);
+}
+async function resetTiendaPassword(t: UsuarioTiendaAdmin) {
+  const { value, isConfirmed } = await Swal.fire({
+    title: 'Nueva contraseña',
+    text: `${t.nombreTienda || 'Tienda'} · ${formatTelefono(t.telefono)}`,
+    input: 'password',
+    inputPlaceholder: '6 a 10 caracteres',
+    inputAttributes: { autocapitalize: 'off', autocomplete: 'new-password' },
+    showCancelButton: true,
+    confirmButtonText: 'Restablecer',
+    cancelButtonText: 'Cancelar',
+    preConfirm: (v: string) => {
+      const err = errorLongitudPassword(v);
+      if (err) Swal.showValidationMessage(err);
+      return v;
+    },
+  });
+  if (!isConfirmed || !value) return;
+  try {
+    await restablecerPasswordTienda(t.telefono, value);
+    toast('Contraseña restablecida');
+  } catch (e: any) {
+    toast(e?.message || 'No se pudo restablecer', 'error');
+  }
 }
 
 async function resetClientePassword(c: ClienteAdmin) {
