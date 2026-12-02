@@ -5,7 +5,7 @@
     <main class="admin-main">
       <div class="tabs-cuentas">
         <button type="button" class="tab-cuenta" :class="{ active: vista === 'admins' }" @click="vista = 'admins'">Administradores</button>
-        <button type="button" class="tab-cuenta" :class="{ active: vista === 'clientes' }" @click="vista = 'clientes'">Clientes</button>
+        <button type="button" class="tab-cuenta" :class="{ active: vista === 'clientes' }" @click="abrirClientes">Clientes</button>
       </div>
 
       <template v-if="vista === 'admins'">
@@ -61,7 +61,7 @@
       <!-- ============ CLIENTES ============ -->
       <section v-else class="clientes">
         <h1 class="page-title">Cuentas de clientes</h1>
-        <p class="page-hint">Busca a un cliente para ayudarlo: restablecer su contraseña o corregir su nombre/correo.</p>
+        <p class="page-hint">Aquí ves a todos los clientes registrados. Usa el buscador para encontrar a uno y ayudarlo: restablecer su contraseña o corregir su nombre/correo.</p>
         <input
           v-model="qCliente"
           type="search"
@@ -70,10 +70,11 @@
           @input="buscarClientesDebounced"
         />
         <p v-if="buscandoClientes" class="empty">Buscando...</p>
-        <p v-else-if="qCliente && !clientes.length" class="empty">Sin resultados.</p>
-        <p v-else-if="!qCliente" class="empty">Escribe para buscar un cliente.</p>
-        <ul v-else class="lista">
-          <li v-for="c in clientes" :key="c.id" class="fila">
+        <p v-else-if="!clientes.length" class="empty">{{ qCliente ? 'Sin resultados.' : 'Todavía no hay clientes registrados.' }}</p>
+        <template v-else>
+        <p class="page-hint" data-testid="total-clientes">{{ clientes.length }} {{ clientes.length === 1 ? 'cliente' : 'clientes' }}<span v-if="qCliente"> que coinciden</span></p>
+        <ul class="lista">
+          <li v-for="c in clientesVisibles" :key="c.id" class="fila">
             <div class="icono admin">{{ inicial(c.nombre) }}</div>
             <div class="info">
               <p class="nombre">{{ c.nombre || '(sin nombre)' }}</p>
@@ -85,6 +86,10 @@
             </div>
           </li>
         </ul>
+        <button v-if="clientes.length > clientesVisibles.length" type="button" class="btn btn-editar" data-testid="ver-mas-clientes" @click="mostrarClientes += 30">
+          Ver más ({{ clientes.length - clientesVisibles.length }} restantes)
+        </button>
+        </template>
       </section>
     </main>
 
@@ -142,17 +147,27 @@ function onGuardada(info: { id: string; nombre: string; nuevo: boolean }) {
 const qCliente = ref('');
 const clientes = ref<ClienteAdmin[]>([]);
 const buscandoClientes = ref(false);
+const mostrarClientes = ref(30);
+const clientesVisibles = computed(() => clientes.value.slice(0, mostrarClientes.value));
 let tBuscar: ReturnType<typeof setTimeout> | undefined;
 
 async function refrescarClientes() {
   const q = qCliente.value.trim();
-  if (!q) { clientes.value = []; buscandoClientes.value = false; return; }
-  clientes.value = await buscarClientes(q);
+  try {
+    clientes.value = await buscarClientes(q, 5000);
+  } catch {
+    clientes.value = [];
+  }
+  mostrarClientes.value = 30;
   buscandoClientes.value = false;
+}
+function abrirClientes() {
+  vista.value = 'clientes';
+  buscandoClientes.value = true;
+  refrescarClientes();
 }
 function buscarClientesDebounced() {
   clearTimeout(tBuscar);
-  if (!qCliente.value.trim()) { clientes.value = []; buscandoClientes.value = false; return; }
   buscandoClientes.value = true;
   tBuscar = setTimeout(refrescarClientes, 350);
 }
