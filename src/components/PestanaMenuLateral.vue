@@ -57,15 +57,16 @@ function abrir() {
 <style scoped>
 .pestana-menu {
   position: fixed;
-  left: 0;
+  /* Separada del borde: los primeros ~24 px de la pantalla son del gesto «Atrás» del sistema (iPhone y Android). Si el deslizamiento
+     empezara ahí, el teléfono volvería a la pantalla anterior en lugar de abrir el menú. */
+  left: calc(26px + env(safe-area-inset-left));
   top: 42%;
   z-index: 998;
-  width: 34px; /* más ancha que la zona del gesto «Atrás» de iPhone (~20 px): el pulgar cae dentro de la pestaña */
+  width: 36px;
   height: 72px;
   padding: 0;
   border: 2px solid var(--color-bg-blue-ligth);
-  border-left: 0;
-  border-radius: 0 14px 14px 0;
+  border-radius: 18px;
   background: #fff;
   color: #1c1f1a;
   font-size: 1.3rem;
@@ -74,7 +75,7 @@ function abrir() {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 2px 3px 10px var(--color-shadow);
+  box-shadow: 0 3px 10px var(--color-shadow);
   touch-action: pan-y; /* el deslizamiento horizontal es de la pestaña; el vertical sigue siendo scroll */
   cursor: pointer;
 }
