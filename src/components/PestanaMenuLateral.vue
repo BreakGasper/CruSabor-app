@@ -8,6 +8,7 @@
       v-if="visible"
       type="button"
       class="pestana-menu"
+      :class="{ presionada }"
       data-testid="pestana-menu"
       aria-label="Abrir menú"
       @click="abrir"
@@ -15,6 +16,7 @@
       @pointermove="mover"
       @pointerup="terminar"
       @pointercancel="terminar"
+      @lostpointercapture="terminar"
     >
       <span class="rayas" aria-hidden="true">›</span>
       <span v-if="insignia" class="insignia">{{ insignia > 99 ? '99+' : insignia }}</span>
@@ -23,16 +25,29 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ visible: boolean; insignia?: number }>();
+import { ref, watch, onBeforeUnmount } from 'vue';
+
+const props = defineProps<{ visible: boolean; insignia?: number }>();
 const emit = defineEmits<{ (e: 'abrir'): void }>();
 
 const UMBRAL = 24; // píxeles hacia la derecha para contar como deslizamiento
 let inicioX: number | null = null;
 let yaAbrio = false;
+/** Mientras el dedo está sobre la pestaña cambia de color; al soltar vuelve al original */
+const presionada = ref(false);
+watch(() => props.visible, () => (presionada.value = false));
+onBeforeUnmount(() => (presionada.value = false));
 
 function empezar(e: PointerEvent) {
   inicioX = e.clientX;
   yaAbrio = false;
+  presionada.value = true;
+  // Con la captura, soltar el dedo fuera de la pestaña también avisa aquí y el color siempre se restablece
+  try {
+    (e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
+  } catch {
+    /* sin captura: pointerup/pointercancel bastan */
+  }
 }
 function mover(e: PointerEvent) {
   if (inicioX === null || yaAbrio) return;
@@ -43,6 +58,7 @@ function mover(e: PointerEvent) {
 }
 function terminar() {
   inicioX = null;
+  presionada.value = false;
 }
 /** El toque simple también abre (si ya se abrió al deslizar, no se repite) */
 function abrir() {
@@ -79,6 +95,16 @@ function abrir() {
   touch-action: pan-y; /* el deslizamiento horizontal es de la pestaña; el vertical sigue siendo scroll */
   cursor: pointer;
 }
+.pestana-menu {
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.12s ease, border-color 0.12s ease;
+}
+/* Pulsada (dedo encima): toma el color de marca; al soltar regresa al original */
+.pestana-menu.presionada {
+  background: var(--color-bg-blue-ligth);
+  border-color: var(--color-bg-blue-ligth);
+  color: var(--on-primary);
+  transform: scale(0.94);
+}
 .insignia {
   position: absolute;
   top: -8px;
@@ -103,8 +129,12 @@ function abrir() {
 }
 @media (prefers-reduced-motion: reduce) {
   .pestana-enter-active,
-  .pestana-leave-active {
+  .pestana-leave-active,
+  .pestana-menu {
     transition: none;
+  }
+  .pestana-menu.presionada {
+    transform: none;
   }
 }
 </style>

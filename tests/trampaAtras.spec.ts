@@ -58,3 +58,40 @@ describe('trampa de «Atrás»', () => {
     quitar();
   });
 });
+
+import { registrarAlAtras } from '@/router/trampaAtras';
+describe('aviso al intentar regresar', () => {
+  let actual: any = { path: '/store/profile', params: {} };
+  const router: any = { afterEach: () => {}, currentRoute: { get value() { return actual; } } };
+  beforeEach(() => { vi.useFakeTimers(); actual = { path: '/store/profile', params: {} }; history.replaceState({ position: 5 }, '', '/store/profile'); });
+  afterEach(() => vi.useRealTimers());
+
+  it('avisa a quien escucha cuando la tienda con sesión intenta regresar', () => {
+    sesion();
+    const quitar = instalarTrampaAtras(router);
+    const fn = vi.fn();
+    const dejar = registrarAlAtras(fn);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    vi.runAllTimers();
+    expect(fn).toHaveBeenCalledTimes(1);
+    dejar();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    vi.runAllTimers();
+    expect(fn).toHaveBeenCalledTimes(1); // ya no escucha
+    quitar();
+  });
+
+  it('no avisa sin sesión de tienda ni fuera de su perfil', () => {
+    const quitar = instalarTrampaAtras(router);
+    const fn = vi.fn();
+    const dejar = registrarAlAtras(fn);
+    window.dispatchEvent(new PopStateEvent('popstate')); // sin sesión
+    vi.runAllTimers();
+    sesion();
+    actual = { path: '/store/profile/OTRA', params: { id: 'OTRA' } };
+    window.dispatchEvent(new PopStateEvent('popstate')); // perfil ajeno
+    vi.runAllTimers();
+    expect(fn).not.toHaveBeenCalled();
+    dejar(); quitar();
+  });
+});

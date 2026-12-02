@@ -87,3 +87,31 @@ describe('ocultar el menú deslizando a la izquierda', () => {
     w.unmount();
   });
 });
+
+describe('pestaña del menú: color mientras se presiona', () => {
+  const ev = (el: Element, t: string, x = 0) => el.dispatchEvent(new MouseEvent(t, { clientX: x, bubbles: true }));
+  it('cambia al presionar y regresa al soltar o cancelar', async () => {
+    const w = mount(PestanaMenuLateral, { props: { visible: true } });
+    const b = w.get('[data-testid="pestana-menu"]');
+    expect(b.classes()).not.toContain('presionada');
+    ev(b.element, 'pointerdown', 40);
+    await w.vm.$nextTick();
+    expect(b.classes()).toContain('presionada');
+    ev(b.element, 'pointerup');
+    await w.vm.$nextTick();
+    expect(b.classes()).not.toContain('presionada');
+    ev(b.element, 'pointerdown', 40);
+    await w.vm.$nextTick();
+    expect(b.classes()).toContain('presionada');
+    ev(b.element, 'pointercancel');
+    await w.vm.$nextTick();
+    expect(b.classes()).not.toContain('presionada');
+  });
+  it('si el deslizamiento abre el menú y la pestaña se oculta, al volver aparece con el color original', async () => {
+    const w = mount(PestanaMenuLateral, { props: { visible: true } });
+    ev(w.get('[data-testid="pestana-menu"]').element, 'pointerdown', 40);
+    await w.setProps({ visible: false });
+    await w.setProps({ visible: true });
+    expect(w.get('[data-testid="pestana-menu"]').classes()).not.toContain('presionada');
+  });
+});
