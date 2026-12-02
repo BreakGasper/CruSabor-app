@@ -47,6 +47,16 @@
           @rate="calificarTienda"
         />
         <p></p>
+        <!-- Pedidos sin atender (solo dueña o dueño): siempre visible al abrir el perfil -->
+        <!-- Contenedor live siempre presente para que el lector de pantalla anuncie cuando aparece el aviso -->
+        <div v-if="esDuenoTienda" class="banner-aviso" aria-live="polite">
+        <div v-if="pedidosSinAtender.length > 0" class="banner-pendientes" data-testid="banner-pendientes">
+          <span class="banner-pendientes__texto">
+            🔔 {{ pedidosSinAtender.length }} {{ pedidosSinAtender.length === 1 ? 'pedido sin atender' : 'pedidos sin atender' }}<template v-if="textoUrgente"> · {{ textoUrgente }}</template>
+          </span>
+          <button type="button" class="banner-pendientes__btn" data-testid="banner-atender" @click="router.push(`/store/pedidos/${store.tiendaId}`)">Atender</button>
+        </div>
+        </div>
         <button v-if="esDuenoTienda" class="btn-editar-tienda" @click="abrirEdicion">
           ✏️ Editar mi tienda
         </button>
@@ -425,7 +435,7 @@
     <!-- Menú: botón ☰ y panel lateral (MenuTienda.vue) -->
     <!-- El menú se abre desde esta pestaña del borde izquierdo (tocarla o deslizarla a la derecha) -->
     <BarraCarrito v-if="!esDuenoTienda" />
-    <PestanaMenuLateral :visible="!menuOpen" :insignia="esDuenoTienda ? 0 : totalEnCarrito" @abrir="menuOpen = true" />
+    <PestanaMenuLateral :visible="!menuOpen" :insignia="esDuenoTienda ? pedidosSinAtender.length : totalEnCarrito" @abrir="menuOpen = true" />
     <MenuTienda
       :abierto="menuOpen"
       :es-dueno="esDuenoTienda"
@@ -448,6 +458,9 @@ import { ref, onMounted, computed } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useTiendas, type Tienda } from '@/composables/useTiendas';
 import { leerSesionTienda } from '@/composables/cuentaTienda';
+import { usePedidosDeTienda } from '@/composables/useAlertasTienda';
+import { tiempoRestanteAtencion, formatoTiempoRestante } from '@/composables/usePedidos';
+import { useRelojMinuto } from '@/composables/useRelojMinuto';
 import PestanaMenuLateral from '@/components/PestanaMenuLateral.vue';
 import MenuTienda, { type AccionMenuTienda } from '../components/MenuTienda.vue';
 import cashIcon from '@/assets/icons/money.png';
@@ -749,6 +762,17 @@ const esDuenoTienda = computed(() => {
   return store.value?.tiendaId === tiendaLocal.id;
 });
 
+/* Pedidos sin atender (solo dueño): suscripción compartida con la campana, una sola descarga */
+const { pedidosSinAtender } = usePedidosDeTienda(() => (esDuenoTienda.value ? store.value?.tiendaId : undefined));
+const relojMinuto = useRelojMinuto();
+/** «el más urgente se cancela en X min» (menor tiempo restante positivo); vacío si ninguno tiene cuenta regresiva */
+const textoUrgente = computed(() => {
+  const restantes = pedidosSinAtender.value
+    .map((p) => tiempoRestanteAtencion(p, store.value?.tiendaId || '', new Date(relojMinuto.value)))
+    .filter((ms): ms is number => ms !== null && ms > 0);
+  return restantes.length ? `el más urgente se cancela en ${formatoTiempoRestante(Math.min(...restantes))}` : '';
+});
+
 async function loadStore() {
   const tiendaId = route.params.id as string;
   if (tiendaId) {
@@ -790,6 +814,7 @@ function alElegirDelMenu(accion: AccionMenuTienda) {
     estudio: () => router.push('/studio'),
     productos: irAArticulos,
     panel: () => router.push(`/store/panel/${store.value?.tiendaId}`),
+    resumen: () => router.push(`/store/resumen/${store.value?.tiendaId}`),
     servicios: () => router.push(`/store/servicios/${store.value?.tiendaId}`),
     citas: () => router.push(`/store/citas/${store.value?.tiendaId}`),
     cotizaciones: () => router.push(`/store/cotizaciones/${store.value?.tiendaId}`),
@@ -1544,6 +1569,33 @@ body {
   background: #fdecea;
   border-color: #d9534f;
   color: #8a1f1b;
+}
+
+/* ===== Banner de pedidos sin atender ===== */
+.banner-pendientes {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 10px 12px 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--aviso-fondo);
+  color: var(--aviso-texto);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.banner-pendientes__btn {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--aviso-texto);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--aviso-texto);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* ===== Editar tienda ===== */
