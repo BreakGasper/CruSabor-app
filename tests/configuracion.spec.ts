@@ -13,6 +13,8 @@ import {
   guardarConfiguracion,
   enMantenimientoPara,
   precioPlan,
+  precioParaTienda,
+  esPrimerPagoMembresia,
   useConfiguracion,
   __setConfiguracion,
   CONFIG_DEFAULT,
@@ -48,10 +50,25 @@ describe('normalizarConfiguracion', () => {
       mantenimiento: { activo: 'sí' },
       soporte: { whatsapp: '(33) 1234-5678 ext 9', email: '  a@b.mx ' },
     });
-    expect(c.membresia).toEqual({ precioMensual: 350, precioAnual: 0, diasGracia: 0 });
+    expect(c.membresia).toEqual({ precioMensual: 350, precioAnual: 0, precioPrimerPago: 99, diasGracia: 0 });
     expect(c.mantenimiento.activo).toBe(false);
     expect(c.soporte).toEqual({ whatsapp: '3312345678', email: 'a@b.mx' });
     expect(c.registro.tiendasAbierto).toBe(true);
+  });
+
+  it('precioPrimerPago: default 99, 0 = desactivada, negativo/ inválido se corrige', () => {
+    expect(normalizarConfiguracion(null).membresia.precioPrimerPago).toBe(99);
+    expect(normalizarConfiguracion({ membresia: { precioPrimerPago: 0 } }).membresia.precioPrimerPago).toBe(0);
+    expect(normalizarConfiguracion({ membresia: { precioPrimerPago: '149.5' } }).membresia.precioPrimerPago).toBe(149.5);
+    expect(normalizarConfiguracion({ membresia: { precioPrimerPago: -5 } }).membresia.precioPrimerPago).toBe(0);
+    expect(normalizarConfiguracion({ membresia: { precioPrimerPago: 'abc' } }).membresia.precioPrimerPago).toBe(99);
+  });
+
+  it('linkPrimerPago: solo https, vacío por defecto', () => {
+    expect(normalizarConfiguracion(null).pagos.linkPrimerPago).toBe('');
+    expect(normalizarConfiguracion({ pagos: { linkPrimerPago: ' https://mpago.la/abc ' } }).pagos.linkPrimerPago).toBe('https://mpago.la/abc');
+    expect(normalizarConfiguracion({ pagos: { linkPrimerPago: 'http://mpago.la/abc' } }).pagos.linkPrimerPago).toBe('');
+    expect(normalizarConfiguracion({ pagos: { linkPrimerPago: 'no es link' } }).pagos.linkPrimerPago).toBe('');
   });
 });
 
@@ -117,8 +134,43 @@ describe('mantenimiento y precios', () => {
     expect(precioPlan(c, 'anual')).toBe(3000);
   });
 
-  it('el modal de pago sugiere el precio configurado y lo cambia con el plan', async () => {
+  it('precioParaTienda: primer pago mensual = promoción; anual, promo 0 o ya pagó = precio normal', () => {
+    const c = normalizarConfiguracion({ membresia: { precioMensual: 300, precioAnual: 3000 } });
+    expect(precioParaTienda(c, 'mensual', true)).toBe(99);
+    expect(precioParaTienda(c, 'anual', true)).toBe(3000);
+    expect(precioParaTienda(c, 'mensual', false)).toBe(300);
+    const off = normalizarConfiguracion({ membresia: { precioMensual: 300, precioAnual: 3000, precioPrimerPago: 0 } });
+    expect(precioParaTienda(off, 'mensual', true)).toBe(300);
+    for (const p of [300, 500]) {
+      expect(precioParaTienda(normalizarConfiguracion({ membresia: { precioMensual: 300, precioPrimerPago: p } }), 'mensual', true)).toBe(300);
+    }
+    expect(precioParaTienda(normalizarConfiguracion({ membresia: { precioMensual: 0, precioPrimerPago: 99 } }), 'mensual', true)).toBe(0);
+    expect(esPrimerPagoMembresia({ estatus: 'activa' })).toBe(true);
+    expect(esPrimerPagoMembresia({ membresia: { plan: 'prueba', vigenteHasta: '2099-01-01' } })).toBe(true);
+    expect(esPrimerPagoMembresia({ membresia: { ultimoPago: { fecha: 'x' } } })).toBe(false);
+    expect(esPrimerPagoMembresia({ pagosMembresia: { a: { monto: 1 } } })).toBe(false);
+  });
+
+  it('el modal sugiere 99 con hint en el primer pago mensual y el precio normal si ya pagó', async () => {
     __setConfiguracion({ membresia: { precioMensual: 300, precioAnual: 3000 } });
+    const w = mount(PagoMembresiaModal, { props: { visible: true, tienda: { tiendaId: 't1', nombreTienda: 'T', estatus: 'activa' } } });
+    await flushPromises();
+    expect((w.find('#pago-monto').element as HTMLInputElement).value).toBe('99');
+    expect(w.find('[data-testid="bono-primer-pago"]').text()).toContain('$99');
+    await w.find('#pago-plan').setValue('anual');
+    expect((w.find('#pago-monto').element as HTMLInputElement).value).toBe('3000');
+    expect(w.find('[data-testid="bono-primer-pago"]').exists()).toBe(false);
+
+    const ya = mount(PagoMembresiaModal, {
+      props: { visible: true, tienda: { tiendaId: 't1', nombreTienda: 'T', estatus: 'activa', membresia: { plan: 'mensual', ultimoPago: { fecha: 'x', monto: 99, metodo: 'Efectivo' } } } as any },
+    });
+    await flushPromises();
+    expect((ya.find('#pago-monto').element as HTMLInputElement).value).toBe('300');
+    expect(ya.find('[data-testid="bono-primer-pago"]').exists()).toBe(false);
+  });
+
+  it('el modal de pago sugiere el precio configurado y lo cambia con el plan', async () => {
+    __setConfiguracion({ membresia: { precioMensual: 300, precioAnual: 3000, precioPrimerPago: 0 } });
     const w = mount(PagoMembresiaModal, {
       props: { visible: true, tienda: { tiendaId: 't1', nombreTienda: 'T', estatus: 'activa' } },
     });
@@ -151,7 +203,7 @@ describe('pantalla AdminConfiguracion', () => {
     await flushPromises();
 
     const g = __getAt('configuracion');
-    expect(g.membresia).toEqual({ precioMensual: 350, precioAnual: 1000, diasGracia: 5 });
+    expect(g.membresia).toEqual({ precioMensual: 350, precioAnual: 1000, precioPrimerPago: 99, diasGracia: 5 });
     expect(g.soporte.whatsapp).toBe('3312345678');
     expect(g.actualizadoPor).toBe('Ana Admin');
     expect(diasGraciaConfigurados()).toBe(5);

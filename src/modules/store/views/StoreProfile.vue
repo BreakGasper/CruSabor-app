@@ -82,9 +82,9 @@
           ✅ Avisaste tu pago el {{ fechaCorta(solicitudPendiente.fecha) }}<span v-if="solicitudPendiente.referencia"> (ref. {{ solicitudPendiente.referencia }})</span>.
           El administrador lo está revisando; tu membresía se activará al confirmarlo.
         </p>
-        <div v-else-if="pagoEnLineaDisponible && (!membresiaVigente(store) || bonoPrimerPagoDisponible(store))" class="aviso-acciones">
+        <div v-else-if="pagoEnLineaDisponible && (!membresiaVigente(store) || pruebaVigenteSinPago(store))" class="aviso-acciones">
           <button type="button" class="btn-pagar-membresia" :disabled="iniciandoPago" @click="pagarMembresia">
-            {{ iniciandoPago ? 'Abriendo Mercado Pago...' : bonoPrimerPagoDisponible(store) ? '🎁 Pagar y llevarme 1 mes gratis' : '💳 Pagar membresía' }}
+            {{ iniciandoPago ? 'Abriendo Mercado Pago...' : '💳 Pagar membresía' }}
           </button>
           <button type="button" class="btn-ya-pague" @click="avisarPago()">Ya pagué</button>
         </div>
@@ -482,8 +482,8 @@ import { useTiendasFavoritas } from '@/db/composables/useTiendasFavoritas';
 import { FIREBASE_STORAGE_BASE_URL, imagenUrl } from '@/constants/firebase_util';
 import defaultArticulo from '@/assets/icons/default_articulo.png';
 import { sessionUsuarioValidation } from '@/utils/sessionUser';
-import { avisoEstadoTienda, tiendaPuedeVender, membresiaVigente, bonoPrimerPagoDisponible, MENSAJE_SIN_MEMBRESIA } from '@/composables/useMembresia';
-import { useConfiguracion } from '@/composables/useConfiguracion';
+import { avisoEstadoTienda, tiendaPuedeVender, membresiaVigente, pruebaVigenteSinPago, MENSAJE_SIN_MEMBRESIA } from '@/composables/useMembresia';
+import { useConfiguracion, esPrimerPagoMembresia, promoPrimerPagoActiva, precioParaTienda } from '@/composables/useConfiguracion';
 import { reportarPago, useSolicitudesPago } from '@/composables/useSolicitudesPago';
 import { iniciarPagoMembresia, resultadoPagoDesdeQuery, MENSAJE_RESULTADO_PAGO } from '@/composables/useMercadoPago';
 import type { PlanMembresia } from '@/composables/useAdminTiendas';
@@ -575,18 +575,44 @@ function fechaCorta(iso?: string) {
 }
 
 /** Planes con link de pago configurado, con su etiqueta y precio */
+/**
+ * Promoción del primer pago mensual vigente para esta tienda. En modo automático el servidor cobra el monto
+ * promocional; en modo links solo si hay un link por ese monto (nunca se promete un precio que el link no cobra).
+ */
+function promoPrimerPago(): boolean {
+  const c = configuracion.value;
+  if (!esPrimerPagoMembresia(store.value) || !promoPrimerPagoActiva(c)) return false;
+  return pagoAutomatico.value || !!c.pagos.linkPrimerPago;
+}
+
+/** Monto que verá y pagará esta tienda en el plan (primer mes mensual con promoción, si aplica) */
+function precioMostrado(plan: PlanMembresia): number {
+  return precioParaTienda(configuracion.value, plan, promoPrimerPago());
+}
+
+function etiquetaPlan(plan: PlanMembresia): string {
+  const { precioMensual } = configuracion.value.membresia;
+  if (plan === 'mensual' && promoPrimerPago()) {
+    const luego = precioMensual > 0 ? ` (luego ${formatoMXN(precioMensual)}/mes)` : '';
+    return `Mensual · ${formatoMXN(precioMostrado('mensual'))} primer mes${luego}`;
+  }
+  const precio = precioMostrado(plan);
+  const nombre = plan === 'anual' ? 'Anual' : 'Mensual';
+  return precio > 0 ? `${nombre} · ${formatoMXN(precio)}` : nombre;
+}
+
+/** Planes con link de pago configurado, con su etiqueta y precio */
 function planesDisponibles(): Record<string, string> {
-  const { linkMensual, linkAnual } = configuracion.value.pagos;
-  const { precioMensual, precioAnual } = configuracion.value.membresia;
+  const { linkMensual, linkAnual, linkPrimerPago } = configuracion.value.pagos;
   const op: Record<string, string> = {};
   if (pagoAutomatico.value) {
     // Modo automático: los planes con precio configurado
-    if (precioMensual > 0) op.mensual = `Mensual · ${formatoMXN(precioMensual)}`;
-    if (precioAnual > 0) op.anual = `Anual · ${formatoMXN(precioAnual)}`;
+    if (precioMostrado('mensual') > 0) op.mensual = etiquetaPlan('mensual');
+    if (precioMostrado('anual') > 0) op.anual = etiquetaPlan('anual');
     return op;
   }
-  if (linkMensual) op.mensual = precioMensual > 0 ? `Mensual · ${formatoMXN(precioMensual)}` : 'Mensual';
-  if (linkAnual) op.anual = precioAnual > 0 ? `Anual · ${formatoMXN(precioAnual)}` : 'Anual';
+  if (linkMensual || (promoPrimerPago() && linkPrimerPago)) op.mensual = etiquetaPlan('mensual');
+  if (linkAnual) op.anual = etiquetaPlan('anual');
   return op;
 }
 
@@ -652,8 +678,9 @@ async function pagarMembresia() {
     await pagarAutomatico(plan);
     return;
   }
-  const link = plan === 'anual' ? configuracion.value.pagos.linkAnual : configuracion.value.pagos.linkMensual;
-  const precio = plan === 'anual' ? configuracion.value.membresia.precioAnual : configuracion.value.membresia.precioMensual;
+  const conPromo = plan === 'mensual' && promoPrimerPago();
+  const link = plan === 'anual' ? configuracion.value.pagos.linkAnual : conPromo ? configuracion.value.pagos.linkPrimerPago : configuracion.value.pagos.linkMensual;
+  const precio = precioMostrado(plan);
   const escapar = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
   // El link se abre con un enlace real dentro del diálogo: así el navegador no lo bloquea
@@ -663,7 +690,7 @@ async function pagarMembresia() {
     title: 'Paga tu membresía en Mercado Pago',
     html: `
       <p style="margin:0 0 10px;color:var(--text);font-size:0.95rem">
-        Plan <strong>${plan === 'anual' ? 'anual' : 'mensual'}</strong>${precio > 0 ? ` · <strong>${escapar(formatoMXN(precio))}</strong>` : ''}
+        Plan <strong>${plan === 'anual' ? 'anual' : 'mensual'}</strong>${precio > 0 ? ` · <strong>${escapar(formatoMXN(precio))}</strong>${conPromo ? ' (primer mes)' : ''}` : ''}
       </p>
       <a href="${escapar(link)}" target="_blank" rel="noopener"
          style="display:inline-block;padding:12px 22px;border-radius:12px;background:var(--color-bg-blue-ligth);color:var(--on-primary);font-weight:700;text-decoration:none">

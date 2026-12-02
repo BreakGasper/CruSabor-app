@@ -96,16 +96,10 @@ export function membresiaDePrueba(hoy: Date = new Date()): Membresia {
 const esPrueba = (tienda: ControlTienda | null | undefined) => tienda?.membresia?.plan === PLAN_PRUEBA;
 
 /**
- * Promoción de bienvenida: quien paga su PRIMERA membresía mientras su prueba gratis sigue vigente recibe
- * estos meses extra, sin costo, sumados al periodo que paga. Pasada la prueba, ya no aplica.
- * (El mismo valor se aplica en el servidor: src/services/pagos/logicaPago.ts.)
+ * ¿La tienda está en prueba gratis aún vigente y sin ningún pago previo? Puede pagar antes de que venza.
+ * (El precio promocional del primer pago vive en useConfiguracion.ts: esPrimerPagoMembresia / precioParaTienda.)
  */
-export const MESES_BONO_PRIMER_PAGO = 1;
-
-const TEXTO_BONO = MESES_BONO_PRIMER_PAGO === 1 ? '1 mes gratis' : `${MESES_BONO_PRIMER_PAGO} meses gratis`;
-
-/** ¿Puede esta tienda ganar el mes gratis? Prueba aún vigente y sin ningún pago previo */
-export function bonoPrimerPagoDisponible(tienda: ControlTienda | null | undefined, hoy: Date = new Date()): boolean {
+export function pruebaVigenteSinPago(tienda: ControlTienda | null | undefined, hoy: Date = new Date()): boolean {
   if (!esPrueba(tienda) || tienda?.membresia?.ultimoPago) return false;
   return estadoEfectivo(tienda, hoy) === 'activa' && finDeDia(tienda?.membresia?.vigenteHasta) !== null;
 }
@@ -251,13 +245,13 @@ export function avisoEstadoTienda(tienda: ControlTienda | null | undefined, hoy:
           return {
             tipo: 'warning',
             titulo: dias === 0 ? 'Tu prueba gratis termina hoy' : `Tu prueba gratis termina en ${dias} día${dias === 1 ? '' : 's'}`,
-            detalle: `Vigente hasta el ${hasta}. Paga tu primera membresía antes de que termine y te regalamos ${TEXTO_BONO}. Después deberás pagar para que tu tienda siga visible.`,
+            detalle: `Vigente hasta el ${hasta}. Paga tu primera membresía antes de que termine (tu primer mes mensual tiene precio de promoción). Después deberás pagar para que tu tienda siga visible.`,
           };
         }
         return {
           tipo: 'info',
           titulo: `Prueba gratis: te quedan ${dias} días`,
-          detalle: `Tienes uso premium sin costo hasta el ${hasta}. Paga tu primera membresía durante la prueba y te regalamos ${TEXTO_BONO}.`,
+          detalle: `Tienes uso premium sin costo hasta el ${hasta}. Puedes pagar tu primera membresía cuando quieras: el primer mes del plan mensual tiene precio de promoción.`,
         };
       }
       if (dias <= 7) {

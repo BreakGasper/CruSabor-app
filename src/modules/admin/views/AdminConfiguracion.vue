@@ -35,6 +35,12 @@
               <small v-if="errores.precioAnual" class="error-text">{{ errores.precioAnual }}</small>
             </div>
             <div class="form-group">
+              <label for="cfg-primer-pago">Precio del primer pago (mensual)</label>
+              <input id="cfg-primer-pago" v-model="form.membresia.precioPrimerPago" type="number" min="0" step="0.01" inputmode="decimal" class="form-input" :class="{ 'input-error': errores.precioPrimerPago }" />
+              <small class="hint">0 = sin promoción</small>
+              <small v-if="errores.precioPrimerPago" class="error-text">{{ errores.precioPrimerPago }}</small>
+            </div>
+            <div class="form-group">
               <label for="cfg-gracia">Días de gracia</label>
               <input id="cfg-gracia" v-model="form.membresia.diasGracia" type="number" min="0" max="90" step="1" inputmode="numeric" class="form-input" :class="{ 'input-error': errores.diasGracia }" />
               <small class="hint">Días que la tienda sigue vendiendo después de vencer su membresía.</small>
@@ -140,6 +146,12 @@
               <input id="cfg-link-anual" v-model="form.pagos.linkAnual" type="url" class="form-input" :class="{ 'input-error': errores.linkAnual }" placeholder="https://mpago.la/..." />
               <small v-if="errores.linkAnual" class="error-text">{{ errores.linkAnual }}</small>
             </div>
+            <div class="form-group">
+              <label for="cfg-link-primer">Link de pago del primer mes</label>
+              <input id="cfg-link-primer" v-model="form.pagos.linkPrimerPago" type="url" class="form-input" :class="{ 'input-error': errores.linkPrimerPago }" placeholder="https://mpago.la/..." />
+              <small class="hint">En modo links, crea en Mercado Pago un link por el monto del primer pago. Si lo dejas vacío, el primer mes se cobra con el link mensual y al precio normal.</small>
+              <small v-if="errores.linkPrimerPago" class="error-text">{{ errores.linkPrimerPago }}</small>
+            </div>
           </div>
           <div class="form-group" v-if="form.pagos.modo === 'links'">
             <label for="cfg-pago-instr">Instrucciones que ve la tienda después de pagar</label>
@@ -169,7 +181,7 @@ import { useConfiguracion, type Configuracion } from '@/composables/useConfigura
 const { configuracion, cargada, guardarConfiguracion } = useConfiguracion();
 
 type Form = {
-  membresia: { precioMensual: string | number; precioAnual: string | number; diasGracia: string | number };
+  membresia: { precioMensual: string | number; precioAnual: string | number; precioPrimerPago: string | number; diasGracia: string | number };
   registro: Configuracion['registro'];
   promociones: Configuracion['promociones'];
   mantenimiento: Configuracion['mantenimiento'];
@@ -205,6 +217,7 @@ const normalizado = computed(() => ({
   membresia: {
     precioMensual: Number(form.membresia.precioMensual),
     precioAnual: Number(form.membresia.precioAnual),
+    precioPrimerPago: Number(form.membresia.precioPrimerPago),
     diasGracia: Number(form.membresia.diasGracia),
   },
   registro: { ...form.registro, mensajeCerrado: form.registro.mensajeCerrado.trim() },
@@ -215,6 +228,7 @@ const normalizado = computed(() => ({
     modo: (form.pagos.modo === 'automatico' ? 'automatico' : 'links') as 'automatico' | 'links',
     linkMensual: form.pagos.linkMensual.trim(),
     linkAnual: form.pagos.linkAnual.trim(),
+    linkPrimerPago: (form.pagos.linkPrimerPago || '').trim(),
     instrucciones: form.pagos.instrucciones.trim(),
   },
 }));
@@ -238,6 +252,9 @@ function validar(): boolean {
   const n = normalizado.value;
   if (!(n.membresia.precioMensual >= 0)) errores.precioMensual = 'Indica un precio válido';
   if (!(n.membresia.precioAnual >= 0)) errores.precioAnual = 'Indica un precio válido';
+  if (!(n.membresia.precioPrimerPago >= 0)) errores.precioPrimerPago = 'Indica un precio válido (0 = sin promoción)';
+  else if (n.membresia.precioMensual > 0 && n.membresia.precioPrimerPago > 0 && !(n.membresia.precioPrimerPago < n.membresia.precioMensual))
+    errores.precioPrimerPago = 'Debe ser menor al precio mensual (o 0 para no tener promoción)';
   if (!Number.isInteger(n.membresia.diasGracia) || n.membresia.diasGracia < 0 || n.membresia.diasGracia > 90)
     errores.diasGracia = 'Entre 0 y 90 días';
   if (n.soporte.whatsapp && n.soporte.whatsapp.length !== 10) errores.whatsapp = 'Deben ser 10 dígitos';
@@ -245,6 +262,7 @@ function validar(): boolean {
   const esUrl = (s: string) => /^https?:\/\/\S+$/i.test(s);
   if (n.pagos.linkMensual && !esUrl(n.pagos.linkMensual)) errores.linkMensual = 'Debe ser un link que empiece con https://';
   if (n.pagos.linkAnual && !esUrl(n.pagos.linkAnual)) errores.linkAnual = 'Debe ser un link que empiece con https://';
+  if (n.pagos.linkPrimerPago && !/^https:\/\/\S+$/i.test(n.pagos.linkPrimerPago)) errores.linkPrimerPago = 'Debe ser un link que empiece con https://';
   return !Object.values(errores).some(Boolean);
 }
 

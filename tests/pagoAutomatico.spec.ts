@@ -11,6 +11,8 @@ import {
   sumarMeses,
   calcularVigencia,
   precioPlan,
+  precioParaTienda,
+  esPrimerPagoMembresia,
   crearExternalReference,
   parseExternalReference,
   validarFirmaMercadoPago,
@@ -32,6 +34,20 @@ describe('lógica pura', () => {
     expect(calcularVigencia('2026-09-20', 'anual', '2026-09-06')).toEqual({ desde: '2026-09-20', hasta: '2027-09-20' });
     expect(precioPlan({ membresia: { precioMensual: 300, precioAnual: '3000' } }, 'anual')).toBe(3000);
     expect(precioPlan({}, 'mensual')).toBe(0);
+  });
+
+  it('precioParaTienda del servidor', () => {
+    const c = { membresia: { precioMensual: 300, precioAnual: 3000, precioPrimerPago: 99 } };
+    expect(precioParaTienda(c, 'mensual', true)).toBe(99);
+    expect(precioParaTienda({ membresia: { ...c.membresia, precioPrimerPago: 300 } }, 'mensual', true)).toBe(300);
+    expect(precioParaTienda({ membresia: { ...c.membresia, precioPrimerPago: 400 } }, 'mensual', true)).toBe(300);
+    expect(precioParaTienda({ membresia: { ...c.membresia, precioMensual: 0 } }, 'mensual', true)).toBe(0);
+    expect(precioParaTienda(c, 'anual', true)).toBe(3000);
+    expect(precioParaTienda(c, 'mensual', false)).toBe(300);
+    expect(precioParaTienda({ membresia: { ...c.membresia, precioPrimerPago: 0 } }, 'mensual', true)).toBe(300);
+    expect(esPrimerPagoMembresia({ membresia: {} })).toBe(true);
+    expect(esPrimerPagoMembresia({ membresia: { ultimoPago: {} } })).toBe(false);
+    expect(esPrimerPagoMembresia({ pagosMembresia: { a: {} } })).toBe(false);
   });
 
   it('external_reference ida y vuelta', () => {
@@ -140,7 +156,7 @@ const firma = (dataId: string, reqId: string, ts = Math.floor(AHORA.getTime() / 
 beforeEach(() => {
   almacen = almacenEnMemoria({
     tiendas: { t1: { nombreTienda: 'Pan Lupita', email: 'lupita@pan.mx', estatus: 'activa', membresia: { vigenteHasta: '2026-01-31' } } },
-    configuracion: { pagos: { modo: 'automatico' }, membresia: { precioMensual: 300, precioAnual: 3000 } },
+    configuracion: { pagos: { modo: 'automatico' }, membresia: { precioMensual: 300, precioAnual: 3000, precioPrimerPago: 0 } },
   });
   for (const k of Object.keys(pagosMP)) delete pagosMP[k];
   mpFalso.crearPreferencia.mockClear();
@@ -174,6 +190,82 @@ describe('POST /pagos/membresia/crear', () => {
     almacen.tree.configuracion.pagos.modo = 'automatico';
     almacen.tree.configuracion.membresia.precioMensual = 0;
     expect((await post('/pagos/membresia/crear', { tiendaId: 't1', plan: 'mensual' })).status).toBe(409);
+  });
+
+  describe('promoción del primer pago', () => {
+    const crear = async (plan: string) => (await post('/pagos/membresia/crear', { tiendaId: 't1', plan })).json();
+    beforeEach(() => { almacen.tree.configuracion.membresia.precioPrimerPago = 99; });
+
+    it('cobra 99 la primera vez (mensual), anual normal, y lo anota en el intento', async () => {
+      const m = await crear('mensual');
+      expect(m.monto).toBe(99);
+      expect(almacen.tree.pagosMercadoPago[m.intentoId]).toMatchObject({ monto: 99, primerPago: true });
+      expect(mpFalso.crearPreferencia.mock.calls[0][1].monto).toBe(99);
+      const a = await crear('anual');
+      expect(a.monto).toBe(3000);
+      expect(almacen.tree.pagosMercadoPago[a.intentoId].primerPago).toBeUndefined();
+    });
+
+    it('promoción en 0 o tienda que ya pagó: precio normal (ultimoPago o nodos en pagosMembresia)', async () => {
+      almacen.tree.configuracion.membresia.precioPrimerPago = 0;
+      expect((await crear('mensual')).monto).toBe(300);
+      almacen.tree.configuracion.membresia.precioPrimerPago = 99;
+      almacen.tree.tiendas.t1.membresia.ultimoPago = { fecha: 'x', monto: 99, metodo: 'Mercado Pago' };
+      expect((await crear('mensual')).monto).toBe(300);
+      delete almacen.tree.tiendas.t1.membresia.ultimoPago;
+      almacen.tree.tiendas.t1.pagosMembresia = { p0: { fecha: 'x', monto: 99 } };
+      expect((await crear('mensual')).monto).toBe(300);
+    });
+
+    it('primera vez 99, segunda vez precio normal (flujo completo con webhook)', async () => {
+      const id1 = (await crear('mensual')).intentoId;
+      pagosMP['901'] = { id: 901, status: 'approved', transaction_amount: 99, external_reference: `membresia|t1|mensual|${id1}` };
+      const r = await post('/pagos/membresia/webhook?type=payment&data.id=901', {}, { 'x-signature': firma('901', 'q1'), 'x-request-id': 'q1' });
+      expect(await r.json()).toEqual({ ok: true, vigenteHasta: '2026-10-06' });
+      expect(almacen.tree.tiendas.t1.membresia.ultimoPago.monto).toBe(99);
+      expect((await crear('mensual')).monto).toBe(300);
+    });
+
+    it('la promo no aplica si precioPrimerPago >= precioMensual o precioMensual = 0', async () => {
+      almacen.tree.configuracion.membresia.precioPrimerPago = 300;
+      expect((await crear('mensual')).monto).toBe(300);
+      almacen.tree.configuracion.membresia.precioPrimerPago = 500;
+      expect((await crear('mensual')).monto).toBe(300);
+      almacen.tree.configuracion.membresia.precioPrimerPago = 99;
+      almacen.tree.configuracion.membresia.precioMensual = 0;
+      expect((await post('/pagos/membresia/crear', { tiendaId: 't1', plan: 'mensual' })).status).toBe(409);
+    });
+
+    it('/crear reusa el intento de primer pago pendiente reciente (<30 min) y crea otro si es viejo', async () => {
+      const a = await crear('mensual');
+      const b = await crear('mensual');
+      expect(b).toMatchObject({ intentoId: a.intentoId, url: a.url, monto: 99 });
+      expect(mpFalso.crearPreferencia).toHaveBeenCalledTimes(1);
+      almacen.tree.pagosMercadoPago[a.intentoId].creadoEn = new Date(AHORA.getTime() - 31 * 60_000).toISOString();
+      const c = await crear('mensual');
+      expect(c.intentoId).not.toBe(a.intentoId);
+      expect(mpFalso.crearPreferencia).toHaveBeenCalledTimes(2);
+    });
+
+    it('un intento de 99 aprobado cuando la tienda ya pagó extiende vigencia, lo marca repetido y deja alerta', async () => {
+      const viejo = (await crear('mensual')).intentoId;
+      almacen.tree.pagosMercadoPago[viejo].creadoEn = new Date(AHORA.getTime() - 60 * 60_000).toISOString();
+      const nuevo = (await crear('mensual')).intentoId;
+      pagosMP['902'] = { id: 902, status: 'approved', transaction_amount: 99, external_reference: `membresia|t1|mensual|${nuevo}` };
+      await post('/pagos/membresia/webhook?type=payment&data.id=902', {}, { 'x-signature': firma('902', 'q2'), 'x-request-id': 'q2' });
+      pagosMP['903'] = { id: 903, status: 'approved', transaction_amount: 99, external_reference: `membresia|t1|mensual|${viejo}` };
+      const r = await post('/pagos/membresia/webhook?type=payment&data.id=903', {}, { 'x-signature': firma('903', 'q3'), 'x-request-id': 'q3' });
+      expect(await r.json()).toEqual({ ok: true, vigenteHasta: '2026-11-06' });
+      expect(almacen.tree.tiendas.t1.membresia.vigenteHasta).toBe('2026-11-06');
+      expect(Object.values(almacen.tree.tiendas.t1.pagosMembresia)).toHaveLength(2);
+      expect(almacen.tree.pagosMercadoPago[viejo]).toMatchObject({ estado: 'aprobado', primerPagoRepetido: true });
+      expect(almacen.tree.pagosMercadoPago[nuevo].primerPagoRepetido).toBeUndefined();
+      expect(Object.values(almacen.tree.alertasPago)).toEqual([expect.objectContaining({ tiendaId: 't1', intentoId: viejo })]);
+      // webhook repetido del mismo pago: idempotente
+      const r2 = await post('/pagos/membresia/webhook?type=payment&data.id=903', {}, { 'x-signature': firma('903', 'q3'), 'x-request-id': 'q3' });
+      expect(await r2.json()).toEqual({ repetido: true });
+      expect(almacen.tree.tiendas.t1.membresia.vigenteHasta).toBe('2026-11-06');
+    });
   });
 
   it('el estado informa qué variables faltan', async () => {
