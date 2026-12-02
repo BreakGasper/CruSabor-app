@@ -33,9 +33,13 @@ export interface DatosTicket {
   tienda: string;
   telefonoTienda: string;
   cliente: string;
-  /** Una fila por concepto; sin conceptos, una sola con el nombre del servicio */
+  servicio: string;
+  solicitud: string;
+  modalidad: string;
+  /** Renglones de la respuesta; vacío si la tienda no desglosó conceptos */
   filas: FilaTicket[];
-  total: string;
+  precio: string;
+  descripcion: string;
   condiciones: string;
   vigencia: string;
   estado: EstadoCotizacion;
@@ -70,25 +74,26 @@ export function datosTicket(c: Cotizacion, tienda: TiendaTicket = {}, ahora: Dat
   const emisionIso = r?.respondidaEn ?? c.creadaEn;
   const d = new Date(emisionIso ?? '');
   const emision = isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
-  const lista = normalizarConceptos(r?.conceptos);
-  const filas: FilaTicket[] = lista.length
-    ? lista.map((k) => ({
-        producto: recortar(k.concepto, 80),
-        cantidad: Number(k.cantidad).toLocaleString('es-MX', { maximumFractionDigits: 2 }),
-        precio: dineroTicket(k.precio),
-        importe: dineroTicket(importeConcepto(k)),
-      }))
-    : [{ producto: recortar(c.servicioNombre, 80) || 'Servicio', cantidad: '1', precio: dineroTicket(r?.precio ?? 0), importe: dineroTicket(r?.precio ?? 0) }];
+  const filas: FilaTicket[] = normalizarConceptos(r?.conceptos).map((k) => ({
+    producto: recortar(k.concepto, 80),
+    cantidad: Number(k.cantidad).toLocaleString('es-MX', { maximumFractionDigits: 2 }),
+    precio: dineroTicket(k.precio),
+    importe: dineroTicket(importeConcepto(k)),
+  }));
   return {
     titulo: TITULOS[estado] ?? 'COTIZACIÓN',
     folio: String(c.id ?? '').slice(-6).toUpperCase(),
     emision,
     tienda: tienda.nombreTienda || c.tiendaNombre || 'Tienda',
     telefonoTienda: recortar(tienda.telefono || c.tiendaTelefono || '', 20),
-    cliente: recortar(c.clienteNombre || 'Cliente', 60),
+    cliente: c.clienteNombre || 'Cliente',
+    servicio: c.servicioNombre,
+    solicitud: recortar(c.descripcion, 160),
+    modalidad: c.adomicilio ? 'A domicilio' : 'En el local',
     filas,
-    total: dineroTicket(r?.precio ?? 0),
-    condiciones: recortar(r?.condiciones, 90),
+    precio: dineroTicket(r?.precio ?? 0),
+    descripcion: recortar(r?.descripcion, 160),
+    condiciones: recortar(r?.condiciones, 160),
     vigencia: r?.venceEl ? `Vigente hasta ${fechaCorta(r.venceEl)}` : '',
     estado,
     estadoEtiqueta: ETIQUETA_COTIZACION[estado] ?? '',
@@ -100,7 +105,7 @@ export function datosTicket(c: Cotizacion, tienda: TiendaTicket = {}, ahora: Dat
 
 const ANCHO = 720;
 const ESCALA = 2;
-const MARGEN = 40;
+const MARGEN = 48;
 const PAPEL = '#ffffff';
 const TINTA = '#1b1b1f';
 const GRIS = '#5f6368';
@@ -160,141 +165,189 @@ export function dibujarTicket(canvas: HTMLCanvasElement, datos: DatosTicket, log
     const lineas = partirLineas(medirCon(f), t, ancho, maxLineas);
     lineas.forEach((l) => texto(sinSuelto(l), f, color, alineacion, interlineado));
   };
-  /** Texto que se achica hasta caber en `max` px */
-  const ajustado = (t: string, peso: string, px: number, max: number, fam = MONO) => {
-    let p = px;
-    while (p > 14 && medirCon(fuente(peso, p, fam))(t) > max) p -= 1;
-    return fuente(peso, p, fam);
+  const fila = (etiqueta: string, valor: string, mono = false) => {
+    if (!valor) return;
+    const fe = fuente('600', 22);
+    const fv = fuente('500', 24, mono ? MONO : SANS);
+    const anchoEt = 170;
+    const lineas = partirLineas(medirCon(fv), valor, ancho - anchoEt - 10, 3);
+    lineas.forEach((l, i) =>
+      bloques.push({
+        alto: 34,
+        pintar: (c, y) => {
+          if (i === 0) {
+            c.font = fe;
+            c.fillStyle = GRIS;
+            c.textAlign = 'left';
+            c.textBaseline = 'alphabetic';
+            c.fillText(etiqueta, MARGEN, y + 26);
+          }
+          c.font = fv;
+          c.fillStyle = TINTA;
+          c.textAlign = 'left';
+          c.fillText(sinSuelto(l), MARGEN + anchoEt + 10, y + 26);
+        },
+      })
+    );
   };
 
-  // Columnas de la tabla: Producto | Cant. | Precio | Importe
-  const W_CANT = 72;
-  const W_PRECIO = 140;
-  const W_IMPORTE = 160;
-  const GAP = 12;
-  const xImporte = ANCHO - MARGEN;
-  const xPrecio = xImporte - W_IMPORTE - GAP;
-  const xCant = xPrecio - W_PRECIO - GAP - W_CANT / 2;
-  const anchoProducto = ancho - W_IMPORTE - W_PRECIO - W_CANT - GAP * 3;
-  const FT = 22;
-
-  espacio(DIENTE + 22);
-  // Logo pequeño o inicial
+  espacio(DIENTE + 28);
+  // Logo o inicial
   bloques.push({
-    alto: 64,
+    alto: 110,
     pintar: (c, y) => {
       const cx = ANCHO / 2;
-      const cy = y + 32;
-      const r = 32;
+      const cy = y + 55;
       c.save();
       c.beginPath();
-      c.arc(cx, cy, r, 0, Math.PI * 2);
+      c.arc(cx, cy, 50, 0, Math.PI * 2);
       c.closePath();
       if (logo) {
         try {
           c.clip();
-          c.drawImage(logo, cx - r, cy - r, r * 2, r * 2);
+          c.drawImage(logo, cx - 50, cy - 50, 100, 100);
           c.restore();
           return;
         } catch {
           c.restore();
           c.save();
           c.beginPath();
-          c.arc(cx, cy, r, 0, Math.PI * 2);
+          c.arc(cx, cy, 50, 0, Math.PI * 2);
         }
       }
       c.fillStyle = ACENTO;
       c.fill();
       c.restore();
-      c.font = fuente('700', 34);
+      c.font = fuente('700', 52);
       c.fillStyle = '#ffffff';
       c.textAlign = 'center';
       c.textBaseline = 'alphabetic';
-      c.fillText((Array.from(datos.tienda.trim())[0] || '?').toUpperCase(), cx, cy + 12);
+      c.fillText((Array.from(datos.tienda.trim())[0] || '?').toUpperCase(), cx, cy + 18);
     },
   });
+  espacio(14);
+  parrafo(datos.tienda, fuente('700', 36), TINTA, 2, 'center', 44);
+  if (datos.telefonoTienda) texto(datos.telefonoTienda, fuente('400', 22, MONO), GRIS, 'center', 30);
   espacio(8);
-  parrafo(datos.tienda, fuente('700', 30), TINTA, 2, 'center', 36);
-  if (datos.telefonoTienda) texto(datos.telefonoTienda, fuente('400', 20, MONO), GRIS, 'center', 26);
-  espacio(6);
-  texto(datos.titulo, fuente('700', 24), ACENTO, 'center', 34);
-  texto([`Folio #${datos.folio}`, datos.emision].filter(Boolean).join(' · '), fuente('500', 20, MONO), GRIS, 'center', 28);
-  parrafo(`Cliente: ${datos.cliente}`, fuente('500', FT), TINTA, 2, 'center', 30);
+  texto(datos.titulo, fuente('700', 28), ACENTO, 'center', 40);
   punteada();
-
-  // Encabezados de la tabla
-  const encabezado = fuente('700', 18);
-  bloques.push({
-    alto: 28,
-    pintar: (c, y) => {
-      c.font = encabezado;
-      c.fillStyle = GRIS;
-      c.textBaseline = 'alphabetic';
-      c.textAlign = 'left';
-      c.fillText('Producto', MARGEN, y + 20);
-      c.textAlign = 'center';
-      c.fillText('Cant.', xCant, y + 20);
-      c.textAlign = 'right';
-      c.fillText('Precio', xPrecio, y + 20);
-      c.fillText('Importe', xImporte, y + 20);
-    },
-  });
-  for (const f of datos.filas) {
-    const fp = fuente('500', FT);
-    const lineas = partirLineas(medirCon(fp), f.producto, anchoProducto, 3);
-    const alto = 30 * lineas.length + 12;
+  fila('Folio', `#${datos.folio}`, true);
+  fila('Fecha', datos.emision);
+  fila('Cliente', datos.cliente);
+  fila('Servicio', datos.servicio);
+  fila('Modalidad', datos.modalidad);
+  fila('Estado', datos.estadoEtiqueta);
+  if (datos.solicitud) {
+    espacio(8);
+    texto('Solicitud', fuente('600', 22), GRIS, 'left', 30);
+    parrafo(datos.solicitud, fuente('400', 22), TINTA, 6, 'left', 28);
+  }
+  if (datos.filas.length) {
+    // Tabla de conceptos: Producto | Cant. | Precio | Importe
+    const W_CANT = 64;
+    const W_PRECIO = 130;
+    const W_IMPORTE = 150;
+    const GAP = 10;
+    const xImporte = ANCHO - MARGEN;
+    const xPrecio = xImporte - W_IMPORTE - GAP;
+    const xCant = xPrecio - W_PRECIO - GAP - W_CANT / 2;
+    const anchoProducto = ancho - W_IMPORTE - W_PRECIO - W_CANT - GAP * 3;
+    const FT = 20;
+    const ajustado = (t: string, peso: string, max: number) => {
+      let p = FT;
+      while (p > 14 && medirCon(fuente(peso, p, MONO))(t) > max) p -= 1;
+      return fuente(peso, p, MONO);
+    };
+    espacio(8);
+    texto('Conceptos', fuente('600', 22), GRIS, 'left', 30);
     bloques.push({
-      alto,
+      alto: 28,
       pintar: (c, y) => {
+        c.font = fuente('600', 18);
+        c.fillStyle = GRIS;
         c.textBaseline = 'alphabetic';
-        c.font = fp;
-        c.fillStyle = TINTA;
         c.textAlign = 'left';
-        lineas.forEach((l, i) => c.fillText(sinSuelto(l), MARGEN, y + 24 + i * 30));
+        c.fillText('Producto', MARGEN, y + 20);
         c.textAlign = 'center';
-        c.fillStyle = TINTA;
-        c.font = ajustado(f.cantidad, '500', FT, W_CANT);
-        c.fillText(f.cantidad, xCant, y + 24);
+        c.fillText('Cant.', xCant, y + 20);
         c.textAlign = 'right';
-        c.font = ajustado(f.precio, '500', FT, W_PRECIO);
-        c.fillText(f.precio, xPrecio, y + 24);
-        c.font = ajustado(f.importe, '700', FT, W_IMPORTE);
-        c.fillText(f.importe, xImporte, y + 24);
-        c.strokeStyle = '#e1e4e8';
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(MARGEN, y + alto - 2);
-        c.lineTo(ANCHO - MARGEN, y + alto - 2);
-        c.stroke();
+        c.fillText('Precio', xPrecio, y + 20);
+        c.fillText('Importe', xImporte, y + 20);
       },
     });
+    for (const f of datos.filas) {
+      const fp = fuente('500', FT);
+      const lineas = partirLineas(medirCon(fp), f.producto, anchoProducto, 3);
+      const alto = 28 * lineas.length + 12;
+      bloques.push({
+        alto,
+        pintar: (c, y) => {
+          c.textBaseline = 'alphabetic';
+          c.fillStyle = TINTA;
+          c.font = fp;
+          c.textAlign = 'left';
+          lineas.forEach((l, i) => c.fillText(sinSuelto(l), MARGEN, y + 22 + i * 28));
+          c.textAlign = 'center';
+          c.font = ajustado(f.cantidad, '500', W_CANT);
+          c.fillText(f.cantidad, xCant, y + 22);
+          c.textAlign = 'right';
+          c.font = ajustado(f.precio, '500', W_PRECIO);
+          c.fillText(f.precio, xPrecio, y + 22);
+          c.font = ajustado(f.importe, '700', W_IMPORTE);
+          c.fillText(f.importe, xImporte, y + 22);
+          c.strokeStyle = '#e1e4e8';
+          c.lineWidth = 1;
+          c.beginPath();
+          c.moveTo(MARGEN, y + alto - 2);
+          c.lineTo(ANCHO - MARGEN, y + alto - 2);
+          c.stroke();
+        },
+      });
+    }
   }
   punteada();
-  // TOTAL grande
-  const fTotal = ajustado(datos.total, '700', 52, ancho - 150);
+  texto('TOTAL', fuente('600', 22), GRIS, 'center', 30);
+  let pxPrecio = 72;
+  while (pxPrecio > 20 && medirCon(fuente('700', pxPrecio, MONO))(datos.precio) > ancho) pxPrecio -= 4;
+  texto(datos.precio, fuente('700', pxPrecio, MONO), TINTA, 'center', 90);
+  if (datos.descripcion || datos.condiciones) {
+    espacio(6);
+    if (datos.descripcion) {
+      texto('Detalle', fuente('600', 22), GRIS, 'left', 30);
+      parrafo(datos.descripcion, fuente('400', 22), TINTA, 6, 'left', 28);
+    }
+    if (datos.condiciones) {
+      if (datos.descripcion) espacio(8);
+      texto('Condiciones', fuente('600', 22), GRIS, 'left', 30);
+      parrafo(datos.condiciones, fuente('400', 22), TINTA, 6, 'left', 28);
+    }
+  }
+  if (datos.vigencia) {
+    espacio(10);
+    texto(datos.vigencia, fuente('700', 24), ACENTO, 'center', 34);
+  }
+  punteada();
+  texto(datos.pie, fuente('400', 20), GRIS, 'center', 28);
+  texto(`Generado con ${NOMBRE_APP}`, fuente('600', 20), GRIS, 'center', 28);
+  espacio(10);
+  // Código de barras decorativo (determinista según el folio)
   bloques.push({
-    alto: 70,
+    alto: 56,
     pintar: (c, y) => {
-      c.textBaseline = 'alphabetic';
       c.fillStyle = TINTA;
-      c.textAlign = 'left';
-      c.font = fuente('700', 28);
-      c.fillText('TOTAL', MARGEN, y + 50);
-      c.textAlign = 'right';
-      c.font = fTotal;
-      c.fillText(datos.total, xImporte, y + 52);
+      let x = MARGEN + 90;
+      const fin = ANCHO - MARGEN - 90;
+      let i = 0;
+      while (x < fin) {
+        const code = datos.folio.charCodeAt(i % Math.max(datos.folio.length, 1)) || 7;
+        const w = 2 + ((code + i * 3) % 4);
+        c.fillRect(x, y, w, 56);
+        x += w + 2 + ((code + i) % 3) * 2;
+        i++;
+      }
     },
   });
-  if (datos.vigencia) texto(datos.vigencia, fuente('700', 22), ACENTO, 'center', 32);
-  if (datos.condiciones) {
-    const fc = fuente('400', 18);
-    const [linea] = partirLineas(medirCon(fc), `Condiciones: ${datos.condiciones}`, ancho, 1);
-    texto(sinSuelto(linea), fc, GRIS, 'center', 26);
-  }
-  punteada();
-  texto(`Generado con ${NOMBRE_APP}`, fuente('600', 18), GRIS, 'center', 24);
-  texto(datos.pie, fuente('400', 15), GRIS, 'center', 20);
-  espacio(14 + DIENTE);
+  espacio(28 + DIENTE);
 
   const alto = bloques.reduce((s, b) => s + b.alto, 0);
   // Los navegadores limitan el tamaño del canvas: si es muy alto, se baja la resolución
