@@ -44,7 +44,8 @@
           </ul>
 
           <div v-if="c.respuesta" class="respuesta" data-testid="respuesta">
-            <strong>{{ dinero(c.respuesta.precio) }}</strong>
+            <ConceptosCotizacion :conceptos="c.respuesta.conceptos" />
+            <strong data-testid="respuesta-total">{{ normalizarConceptos(c.respuesta.conceptos).length ? 'Total ' : '' }}{{ dinero(c.respuesta.precio) }}</strong>
             <span v-if="c.respuesta.descripcion">{{ c.respuesta.descripcion }}</span>
             <span v-if="c.respuesta.condiciones" class="cond">Condiciones: {{ c.respuesta.condiciones }}</span>
             <small>Válida hasta {{ fechaCorta(c.respuesta.venceEl) }}</small>
@@ -53,6 +54,7 @@
           <div class="acciones">
             <button v-for="a in accionesDe(c)" :key="a.estado" type="button" class="btn" :class="a.clase" :data-accion="a.estado" @click="a.hacer(c)">{{ a.texto }}</button>
             <a v-if="enlaceWa(c)" :href="enlaceWa(c)" target="_blank" rel="noopener" class="btn wa" data-testid="whatsapp">WhatsApp</a>
+            <BotonTicketCotizacion :cotizacion="c" />
           </div>
         </li>
       </ul>
@@ -67,13 +69,16 @@ import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Swal from 'sweetalert2';
 import PageHeader from '@/components/PageHeader.vue';
+import ConceptosCotizacion from '../components/ConceptosCotizacion.vue';
 import InsigniaEstado from '../components/InsigniaEstado.vue';
+import BotonTicketCotizacion from '../components/BotonTicketCotizacion.vue';
 import ResponderCotizacionModal from '../components/ResponderCotizacionModal.vue';
 import { ahoraEnZona } from '../disponibilidad';
 import { ETIQUETA_COTIZACION, TONO_COTIZACION, accionesDeCotizacion, estadoEfectivoCotizacion } from '../estados';
 import { esDuenoDeTienda } from '../sesion';
 import { ErrorServicio, mensajeError } from '../catalogo';
 import { completarCotizacion, enlaceWhatsappCotizacion, marcarEnRevision, rechazarComoTienda, useCotizacionesTienda } from '../cotizaciones';
+import { normalizarConceptos } from '../conceptos';
 import { dinero, fechaCorta, fechaHoraCorta } from '../formato';
 import type { Cotizacion, EstadoCotizacion } from '../tipos';
 

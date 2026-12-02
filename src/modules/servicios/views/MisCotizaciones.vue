@@ -26,7 +26,8 @@
           <p class="descripcion">{{ c.descripcion }}</p>
 
           <div v-if="c.respuesta" class="respuesta" data-testid="respuesta">
-            <strong>{{ dinero(c.respuesta.precio) }}</strong>
+            <ConceptosCotizacion :conceptos="c.respuesta.conceptos" />
+            <strong data-testid="respuesta-total">{{ normalizarConceptos(c.respuesta.conceptos).length ? 'Total ' : '' }}{{ dinero(c.respuesta.precio) }}</strong>
             <span v-if="c.respuesta.descripcion">{{ c.respuesta.descripcion }}</span>
             <span v-if="c.respuesta.condiciones" class="cond">Condiciones: {{ c.respuesta.condiciones }}</span>
             <small>{{ efectivo(c) === 'vencida' ? 'Venció el' : 'Válida hasta' }} {{ fechaCorta(c.respuesta.venceEl) }}</small>
@@ -43,6 +44,7 @@
             </template>
             <button type="button" class="btn" @click="router.push(`/servicio/${c.tiendaId}/${c.servicioId}`)">Ver servicio</button>
             <a v-if="enlaceWa(c)" :href="enlaceWa(c)" target="_blank" rel="noopener" class="btn wa" data-testid="whatsapp">WhatsApp</a>
+            <BotonTicketCotizacion :cotizacion="c" />
           </div>
         </li>
       </ul>
@@ -56,12 +58,16 @@ import { useRouter } from 'vue-router';
 import Swal from 'sweetalert2';
 import PageHeader from '@/components/PageHeader.vue';
 import { sessionUser } from '@/utils/sessionUser';
+import BotonTicketCotizacion from '../components/BotonTicketCotizacion.vue';
+import ConceptosCotizacion from '../components/ConceptosCotizacion.vue';
 import InsigniaEstado from '../components/InsigniaEstado.vue';
 import { ahoraEnZona } from '../disponibilidad';
 import { ETIQUETA_COTIZACION, TONO_COTIZACION, estadoEfectivoCotizacion } from '../estados';
 import { ErrorServicio, mensajeError } from '../catalogo';
 import { aceptarCotizacion, enlaceWhatsappCotizacion, rechazarComoCliente, useCotizacionesCliente } from '../cotizaciones';
+import { normalizarConceptos } from '../conceptos';
 import { dinero, fechaCorta, fechaHoraCorta } from '../formato';
+import { escaparHtml } from '@/utils/escaparHtml';
 import { clienteActual } from '../sesion';
 import type { Cotizacion } from '../tipos';
 
@@ -86,7 +92,7 @@ async function aceptar(c: Cotizacion) {
   const r = await Swal.fire({
     icon: 'question',
     title: '¿Aceptar esta cotización?',
-    html: `Aceptas el precio de <b>${dinero(c.respuesta?.precio ?? 0)}</b> de ${c.tiendaNombre || 'la tienda'}. Ella se pondrá en contacto contigo para coordinar. No se cobra nada desde Crustore.`,
+    html: `Aceptas el precio de <b>${dinero(c.respuesta?.precio ?? 0)}</b> de ${escaparHtml(c.tiendaNombre || 'la tienda')}. Ella se pondrá en contacto contigo para coordinar. No se cobra nada desde Crustore.`,
     showCancelButton: true,
     confirmButtonText: 'Aceptar',
     cancelButtonText: 'Volver',

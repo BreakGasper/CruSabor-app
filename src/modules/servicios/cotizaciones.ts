@@ -8,7 +8,8 @@ import { estadoEfectivoCotizacion, puedeCambiarCotizacion, type Actor } from './
 import { ofreceServicios } from './negocio';
 import { registrarActividadCliente, documentosDelCliente } from './clientes';
 import { ErrorServicio, PRECIO_MAX } from './catalogo';
-import type { Cotizacion, EstadoCotizacion, EventoHistorial, RespuestaCotizacion } from './tipos';
+import { centavos, importeConcepto, totalConceptos } from './conceptos';
+import type { ConceptoCotizacion, Cotizacion, EstadoCotizacion, EventoHistorial, RespuestaCotizacion } from './tipos';
 
 /**
  * Cotizaciones: el cliente describe lo que necesita, la tienda responde con un precio y el cliente acepta o rechaza.
@@ -146,8 +147,18 @@ async function transicionar(
   if (!r.snapshot.exists()) throw new ErrorServicio('Esta cotización ya no existe.');
 }
 
+export const MAX_CONCEPTOS = 20;
+const MAX_CANTIDAD = 9999;
+const MAX_TEXTO_CONCEPTO = 80;
+
+const dosDecimales = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+
+export { importeConcepto, totalConceptos };
+
 export interface DatosRespuesta {
+  /** Ignorado si hay `conceptos`: el total se calcula con ellos */
   precio: number;
+  conceptos?: ConceptoCotizacion[];
   descripcion?: string;
   condiciones?: string;
   /** AAAA-MM-DD: último día para aceptar */
@@ -156,7 +167,31 @@ export interface DatosRespuesta {
 
 export function validarRespuesta(d: DatosRespuesta, hoy: string = ahoraEnZona().fecha): Record<string, string> {
   const e: Record<string, string> = {};
-  if (!(d.precio > 0 && d.precio <= PRECIO_MAX)) e.precio = 'Escribe un precio mayor a cero.';
+  const conceptos = d.conceptos ?? [];
+  if (conceptos.length) {
+    if (conceptos.length > MAX_CONCEPTOS) e.conceptos = `Máximo ${MAX_CONCEPTOS} conceptos.`;
+    conceptos.forEach((c, i) => {
+      const nombre = String(c?.concepto ?? '').trim();
+      if (!nombre) e[`concepto_${i}`] = 'Escribe el concepto.';
+      else if (nombre.length > MAX_TEXTO_CONCEPTO) e[`concepto_${i}`] = `Máximo ${MAX_TEXTO_CONCEPTO} caracteres.`;
+      const cant = Number(c?.cantidad);
+      if (!Number.isFinite(cant)) e[`cantidad_${i}`] = 'Escribe un número válido.';
+      else if (cant <= 0) e[`cantidad_${i}`] = 'Escribe una cantidad mayor a cero.';
+      else if (cant > MAX_CANTIDAD) e[`cantidad_${i}`] = `Máximo ${MAX_CANTIDAD}.`;
+      else if (!dosDecimales(cant)) e[`cantidad_${i}`] = 'Máximo 2 decimales.';
+      const pre = Number(c?.precio);
+      if (!Number.isFinite(pre)) e[`precio_${i}`] = 'Escribe un número válido.';
+      else if (pre < 0.01) e[`precio_${i}`] = 'Mínimo $0.01.';
+      else if (pre > PRECIO_MAX) e[`precio_${i}`] = 'El precio es demasiado alto.';
+      else if (!dosDecimales(pre)) e[`precio_${i}`] = 'Máximo 2 decimales.';
+      else if (!e[`cantidad_${i}`] && importeConcepto({ cantidad: cant, precio: pre }) > PRECIO_MAX) e[`precio_${i}`] = 'El importe es demasiado alto.';
+    });
+    if (!Object.keys(e).length) {
+      const total = totalConceptos(conceptos);
+      if (total > PRECIO_MAX) e.conceptos = 'El total es demasiado alto.';
+      else if (!(total > 0)) e.conceptos = 'El total debe ser mayor a cero.';
+    }
+  } else if (!(d.precio > 0 && d.precio <= PRECIO_MAX)) e.precio = 'Escribe un precio mayor a cero.';
   if (!esFechaISO(d.venceEl)) e.venceEl = 'Elige hasta cuándo es válida.';
   else if (d.venceEl < hoy) e.venceEl = 'La vigencia no puede ser pasada.';
   if ((d.descripcion ?? '').length > 1000) e.descripcion = 'La descripción es demasiado larga (máximo 1000).';
@@ -171,8 +206,10 @@ export const vigenciaSugerida = (ahora: Date = new Date()) => sumarDias(ahoraEnZ
 export async function responderCotizacion(tiendaId: string, id: string, d: DatosRespuesta, ahora: Date = new Date()): Promise<void> {
   const primero = Object.values(validarRespuesta(d, ahoraEnZona(ahora).fecha))[0];
   if (primero) throw new ErrorServicio(primero);
+  const conceptos: ConceptoCotizacion[] = (d.conceptos ?? []).map((c) => ({ concepto: String(c.concepto ?? '').trim(), cantidad: centavos(c.cantidad) / 100, precio: centavos(c.precio) / 100 }));
   const respuesta: RespuestaCotizacion = {
-    precio: Math.round(d.precio * 100) / 100,
+    precio: conceptos.length ? totalConceptos(conceptos) : Math.round(d.precio * 100) / 100,
+    ...(conceptos.length ? { conceptos } : {}),
     venceEl: d.venceEl,
     respondidaEn: ahora.toISOString(),
     ...(d.descripcion?.trim() ? { descripcion: d.descripcion.trim() } : {}),

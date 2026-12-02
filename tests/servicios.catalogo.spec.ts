@@ -849,6 +849,22 @@ describe('MisCotizaciones', () => {
     expect(w.text()).not.toContain('De otra persona');
   });
 
+  it('el aviso de aceptar escapa el nombre de la tienda y la vista muestra los conceptos', async () => {
+    __reset({
+      cotizaciones: { [T]: { k2: cot({ tiendaNombre: '<img src=x onerror=alert(1)>', estado: 'cotizada', respuesta: { precio: 70, conceptos: { '0': { concepto: 'Pastel', cantidad: 2, precio: 25 }, '2': { concepto: 'Velas', cantidad: 1, precio: 20 } }, venceEl: '2099-12-31', respondidaEn: '' } }) } },
+      cotizacionesPorCliente: { c1: { k2: { tiendaId: T } } },
+    });
+    const w = montar(MisCotizaciones);
+    await listo();
+    expect(w.findAll('[data-cotizacion="k2"] [data-testid^="concepto-"]')).toHaveLength(2);
+    expect(w.find('[data-cotizacion="k2"] [data-testid="respuesta-total"]').text()).toBe('Total $70');
+    await w.find('[data-cotizacion="k2"] [data-accion="aceptar"]').trigger('click');
+    await listo();
+    const html = swalMock.fire.mock.calls[0][0].html as string;
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+
   it('solo se puede aceptar o rechazar una cotizada y vigente', async () => {
     const w = montar(MisCotizaciones);
     await listo();

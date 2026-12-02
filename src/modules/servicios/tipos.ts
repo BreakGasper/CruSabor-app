@@ -193,8 +193,17 @@ export const ESTADOS_COTIZACION: readonly EstadoCotizacion[] = [
   'completada',
 ];
 
-export interface RespuestaCotizacion {
+/** Un renglón de la cotización: precio es el unitario */
+export interface ConceptoCotizacion {
+  concepto: string;
+  cantidad: number;
   precio: number;
+}
+
+export interface RespuestaCotizacion {
+  /** Total. Si hay conceptos, es la suma de cantidad × precio */
+  precio: number;
+  conceptos?: ConceptoCotizacion[];
   descripcion?: string;
   condiciones?: string;
   /** Último día en que el cliente puede aceptar (AAAA-MM-DD) */
