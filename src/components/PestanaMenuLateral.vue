@@ -60,7 +60,7 @@ function abrir() {
   left: 0;
   top: 42%;
   z-index: 998;
-  width: 22px;
+  width: 34px; /* más ancha que la zona del gesto «Atrás» de iPhone (~20 px): el pulgar cae dentro de la pestaña */
   height: 72px;
   padding: 0;
   border: 2px solid var(--color-bg-blue-ligth);

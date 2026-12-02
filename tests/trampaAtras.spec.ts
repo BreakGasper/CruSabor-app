@@ -1,0 +1,60 @@
+import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest';
+import { esPerfilPropioConSesion, instalarTrampaAtras } from '@/router/trampaAtras';
+
+const sesion = (id = 'T1') => localStorage.setItem('tiendas', JSON.stringify({ id, nombreTienda: 'X' }));
+afterEach(() => localStorage.clear());
+
+describe('esPerfilPropioConSesion', () => {
+  it('solo con sesión de tienda y en su propio perfil', () => {
+    expect(esPerfilPropioConSesion({ path: '/store/profile', params: {} } as any)).toBe(false); // sin sesión
+    sesion('T1');
+    expect(esPerfilPropioConSesion({ path: '/store/profile', params: {} } as any)).toBe(true);
+    expect(esPerfilPropioConSesion({ path: '/store/profile/T1', params: { id: 'T1' } } as any)).toBe(true);
+    expect(esPerfilPropioConSesion({ path: '/store/profile/OTRA', params: { id: 'OTRA' } } as any)).toBe(false);
+    expect(esPerfilPropioConSesion({ path: '/store/articles/T1', params: { id: 'T1' } } as any)).toBe(false);
+    expect(esPerfilPropioConSesion({ path: '/', params: {} } as any)).toBe(false);
+  });
+});
+
+describe('trampa de «Atrás»', () => {
+  let despues: ((to: any) => void) | null = null;
+  let actual = { path: '/store/profile', params: {} } as any;
+  const router: any = { afterEach: (fn: any) => (despues = fn), currentRoute: { get value() { return actual; } } };
+  beforeEach(() => { despues = null; actual = { path: '/store/profile', params: {} }; vi.useFakeTimers(); history.replaceState({ position: 3 }, '', '/store/profile'); });
+  afterEach(() => vi.useRealTimers());
+
+  it('al entrar al perfil propio deja una entrada de más (una sola vez)', () => {
+    sesion();
+    const antes = history.length;
+    const quitar = instalarTrampaAtras(router);
+    despues!(actual);
+    expect(history.length).toBe(antes + 1);
+    expect(history.state.trampaAtras).toBe(true);
+    expect(history.state.position).toBe(3); // conserva el estado del router
+    despues!(actual); // ya hay trampa: no se repite
+    expect(history.length).toBe(antes + 1);
+    quitar();
+  });
+
+  it('tras un «Atrás» vuelve a poner la trampa', () => {
+    sesion();
+    const quitar = instalarTrampaAtras(router);
+    history.replaceState({ position: 3 }, '', '/store/profile'); // como si «Atrás» hubiera caído en la entrada original
+    const antes = history.length;
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    vi.runAllTimers();
+    expect(history.length).toBe(antes + 1);
+    expect(history.state.trampaAtras).toBe(true);
+    quitar();
+  });
+
+  it('sin sesión de tienda o fuera del perfil no hace nada', () => {
+    const quitar = instalarTrampaAtras(router);
+    const antes = history.length;
+    despues!(actual); // sin sesión
+    sesion();
+    despues!({ path: '/store/articles/T1', params: { id: 'T1' } });
+    expect(history.length).toBe(antes);
+    quitar();
+  });
+});
