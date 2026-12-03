@@ -370,7 +370,7 @@ const siguientePaso = async () => {
       title: "¡Gracias por tu compra! 🎉",
       // La ventana para cancelar es corta: se avisa aquí, recién hecho el pedido,
       // que es cuando todavía se está a tiempo de usarla.
-      html: `Podrás ver tu pedido en tu perfil.<br><br><strong>⏱ ${MENSAJE_LIMITE_CANCELACION}</strong>${hayBajoPedido.value ? `<br><br><small>🛠️ ${LEYENDA_BAJO_PEDIDO}</small>` : ""}<br><br><small>🛡️ ${RECORDATORIO_PEDIDO_CONFIRMADO}</small>`,
+      html: `Podrás ver tu pedido en tu perfil.${metodoPago.value === "Efectivo" ? `<br><br><strong>💵 Tu pedido es contra entrega</strong><br><small>Contra entrega significa que pagas en efectivo al recibir tu pedido, directamente al repartidor o a la tienda. No pagas nada por adelantado. Ten el monto listo, de preferencia exacto.</small>` : ""}<br><br><strong>⏱ ${MENSAJE_LIMITE_CANCELACION}</strong>${hayBajoPedido.value ? `<br><br><small>🛠️ ${LEYENDA_BAJO_PEDIDO}</small>` : ""}<br><br><small>🛡️ ${RECORDATORIO_PEDIDO_CONFIRMADO}</small>`,
       icon: "success",
       confirmButtonText: "Aceptar",
       confirmButtonColor: "var(--color-bg-blue-ligth)",
