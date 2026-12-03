@@ -486,6 +486,8 @@ import Swal from 'sweetalert2';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import { useArticulos } from '@/composables/useArticulos';
 import { useCarritoRapido } from '@/db/composables/useCarritoRapido';
+import { sessionAdmin } from '@/utils/sessionAdmin';
+import { RUTA_ADMIN_HOME } from '@/modules/admin/adminRoutes';
 import { modoDe, fijarModoTienda, MENSAJE_TIENDA_CERRADA_POR_DUENO, type ModoTienda } from '@/composables/modoTienda';
 import { useTiendasFavoritas } from '@/db/composables/useTiendasFavoritas';
 import { FIREBASE_STORAGE_BASE_URL, imagenUrl } from '@/constants/firebase_util';
@@ -1040,6 +1042,12 @@ onBeforeUnmount(() => dejarDeEscucharAtras?.());
 function closeSesionTienda() {
   // 🔥 Eliminar sesión
   localStorage.removeItem('tiendas');
+
+  // Si un administrador abrió esta tienda desde su panel, se regresa al panel (no al login de tiendas)
+  if (sessionAdmin.value?.id) {
+    router.push(RUTA_ADMIN_HOME);
+    return;
+  }
 
   // 🔁 Redirigir al login
   router.push('/store/login');
