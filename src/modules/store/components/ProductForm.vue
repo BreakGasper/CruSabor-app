@@ -78,7 +78,7 @@
           <button v-if="form.url" type="button" class="btn-recortar" data-testid="recortar-principal" @click="reeditarFotoPrincipal">
             ✂️ Recortar / ajustar foto
           </button>
-          <small class="foto-ayuda">Al elegir tu foto podrás recortarla, girarla y ajustar brillo, contraste y color.</small>
+          <small class="foto-ayuda">Al elegir tu foto podrás recortarla.</small>
         </div>
 
         <div class="button-row">
@@ -527,7 +527,7 @@
       @cerrar="vistaPreviaAbierta = false"
     />
 
-    <RecortadorImagen
+    <RecortadorMarco
       :archivo="fotoPorRecortar"
       @listo="alRecorteListo"
       @sin-cambios="alRecorteSinCambios"
@@ -592,7 +592,7 @@ import Swal from 'sweetalert2';
 import { tiendasSinMembresiaVigente, MOTIVO_SIN_MEMBRESIA_LABEL } from '@/composables/useMembresia';
 import { Html5Qrcode } from 'html5-qrcode';
 import TopBarFija from '@/components/TopBarFija.vue';
-import RecortadorImagen from '@/components/RecortadorImagen.vue';
+import RecortadorMarco from '@/components/RecortadorMarco.vue';
 import { useBorrador } from '@/composables/useBorrador';
 import VistaPreviaArticulo, { type ArticuloVista } from '@/modules/store/components/VistaPreviaArticulo.vue';
 import { computed } from 'vue';
