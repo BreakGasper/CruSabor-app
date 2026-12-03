@@ -123,3 +123,22 @@ html {
 *::after {
   box-sizing: inherit;
 }
+
+/* Diálogo «Estado de la tienda» (Swal radio): una opción por renglón, texto legible */
+.swal-estado-tienda {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  text-align: left;
+}
+.swal-estado-tienda label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+.swal-estado-tienda input[type='radio'] {
+  margin-top: 4px;
+  flex-shrink: 0;
+}

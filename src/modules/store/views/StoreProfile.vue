@@ -70,27 +70,6 @@
         </p>
       </div>
 
-      <!-- Estado de la tienda (solo dueña o dueño): abierta, cerrada o apagada -->
-      <div v-if="esDuenoTienda" id="estado-tienda" class="card-section estado-tienda" data-testid="estado-tienda">
-        <h2>Estado de la tienda</h2>
-        <div class="modos-tienda" role="group" aria-label="Estado de la tienda">
-          <button
-            v-for="m in OPCIONES_MODO"
-            :key="m.modo"
-            type="button"
-            class="modo-btn"
-            :class="{ activo: modoActual === m.modo }"
-            :aria-pressed="modoActual === m.modo"
-            :disabled="cambiandoModo"
-            :data-testid="'modo-' + m.modo"
-            @click="cambiarModo(m.modo)"
-          >
-            <strong>{{ m.icono }} {{ m.titulo }}</strong>
-            <span>{{ m.explicacion }}</span>
-          </button>
-        </div>
-      </div>
-
       <!-- Estado de la tienda (solo lo ve la dueña o dueño), debajo del logo -->
       <div
         v-if="esDuenoTienda && avisoEstado"
@@ -874,22 +853,56 @@ const OPCIONES_MODO: { modo: ModoTienda; icono: string; titulo: string; explicac
 ];
 
 const cambiandoModo = ref(false);
+const TITULO_CONFIRMA: Record<ModoTienda, string> = {
+  abierta: '¿Abrir tu tienda?',
+  cerrada: '¿Cerrar tu tienda?',
+  apagada: '¿Apagar tu tienda?',
+};
+const TEXTO_BOTON: Record<ModoTienda, string> = { abierta: 'Sí, abrir', cerrada: 'Sí, cerrar', apagada: 'Sí, apagar' };
+
+/** Menú › «Estado de la tienda»: diálogo para elegir el estado y, después, otro para confirmar */
+async function abrirDialogoEstado() {
+  const id = store.value?.tiendaId;
+  if (!id || cambiandoModo.value) return;
+  const actual = modoActual.value;
+  const opciones: Record<string, string> = {};
+  OPCIONES_MODO.forEach((o) => {
+    opciones[o.modo] = `${o.icono} ${o.titulo}${o.modo === actual ? ' (actual)' : ''} — ${o.explicacion}`;
+  });
+  const elegido = await Swal.fire({
+    title: 'Estado de la tienda',
+    input: 'radio',
+    inputOptions: opciones,
+    inputValue: actual,
+    showCancelButton: true,
+    confirmButtonText: 'Continuar',
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: 'var(--color-bg-blue-ligth)',
+    customClass: { input: 'swal-estado-tienda' },
+    inputValidator: (v) => (!v ? 'Elige un estado' : undefined),
+  });
+  if (!elegido.isConfirmed || !elegido.value) return;
+  await cambiarModo(elegido.value as ModoTienda);
+}
+
 async function cambiarModo(modo: ModoTienda) {
   const id = store.value?.tiendaId;
-  if (!id || cambiandoModo.value || modo === modoActual.value) return;
-  if (modo !== 'abierta') {
-    const opcion = OPCIONES_MODO.find((o) => o.modo === modo)!;
-    const r = await Swal.fire({
-      icon: 'warning',
-      title: `¿${opcion.titulo}?`,
-      text: opcion.explicacion,
-      showCancelButton: true,
-      confirmButtonText: modo === 'apagada' ? 'Sí, apagar' : 'Sí, cerrar',
-      cancelButtonText: 'Cancelar',
-      confirmButtonColor: 'var(--color-bg-blue-ligth)',
-    });
-    if (!r.isConfirmed) return;
+  if (!id || cambiandoModo.value) return;
+  if (modo === modoActual.value) {
+    Swal.fire({ toast: true, position: 'bottom', timer: 1800, showConfirmButton: false, icon: 'info', title: 'Tu tienda ya está en ese estado' });
+    return;
   }
+  const opcion = OPCIONES_MODO.find((o) => o.modo === modo)!;
+  const r = await Swal.fire({
+    icon: modo === 'abierta' ? 'question' : 'warning',
+    title: TITULO_CONFIRMA[modo],
+    text: opcion.explicacion,
+    showCancelButton: true,
+    confirmButtonText: TEXTO_BOTON[modo],
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: 'var(--color-bg-blue-ligth)',
+  });
+  if (!r.isConfirmed) return;
   cambiandoModo.value = true;
   try {
     await fijarModoTienda(id, modo);
@@ -918,7 +931,7 @@ function alElegirDelMenu(accion: AccionMenuTienda) {
   menuOpen.value = false;
   const acciones: Record<AccionMenuTienda, () => void> = {
     editar: abrirEdicion,
-    'estado-tienda': () => document.getElementById('estado-tienda')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+    'estado-tienda': () => abrirDialogoEstado(),
     pedidos: onPedidos,
     'agregar-articulo': artsTienda,
     promociones: irAPromociones,
@@ -1752,34 +1765,6 @@ body {
   color: var(--peligro-texto);
   font-weight: 700;
   text-align: center;
-}
-.modos-tienda {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.modo-btn {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  text-align: left;
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 2px solid var(--border, #ddd);
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-}
-.modo-btn span {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-.modo-btn.activo {
-  border-color: var(--color-bg-blue-ligth);
-}
-.modo-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 .btn-editar-tienda {
   margin-top: 8px;
