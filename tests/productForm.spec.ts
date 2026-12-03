@@ -726,10 +726,14 @@ describe('ProductForm · recortar y ajustar la foto', () => {
     const w = await montar();
     await elegirSinConfirmar(w, 'input[type=file]', 'tarta.jpg');
     expect(recortador()).not.toBeNull();
-    expect(document.body.textContent).toContain('Recortar y ajustar tu foto');
+    expect(document.body.textContent).toContain('Recortar foto');
     expect(w.find('.image-preview').exists()).toBe(false);
-    for (const id of ['rec-zoom', 'rec-girar-izq', 'rec-girar-der', 'rec-brillo', 'rec-contraste', 'rec-color', 'rec-aplicar', 'aspecto-1:1', 'aspecto-4:3', 'aspecto-3:4']) {
+    // Solo recorte: sin zoom, giro, ajustes de color ni proporciones
+    for (const id of ['rec-aplicar', 'rec-original']) {
       expect(document.body.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
+    }
+    for (const id of ['rec-zoom', 'rec-girar-izq', 'rec-girar-der', 'rec-brillo', 'rec-contraste', 'rec-color', 'aspecto-1:1', 'aspecto-4:3']) {
+      expect(document.body.querySelector(`[data-testid="${id}"]`), id).toBeNull();
     }
   });
 
