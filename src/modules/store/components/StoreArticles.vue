@@ -324,7 +324,13 @@ const tiendaId = route.params.id as string;
 
 const defaultImage = userDefaultImage;
 const showHeader = true;
-const tiendaLocal = JSON.parse(localStorage.getItem('tiendas') || '{}');
+const tiendaLocal = (() => {
+  try {
+    return JSON.parse(localStorage.getItem('tiendas') || '{}') || {};
+  } catch {
+    return {};
+  }
+})();
 
 const esDuenoTienda = computed(() => {
   return tiendaLocal?.id === tiendaId;

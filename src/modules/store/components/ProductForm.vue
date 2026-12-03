@@ -1441,7 +1441,12 @@ async function submitForm() {
       } catch {
         /* sin datos de tienda: la imagen sale sin nombre ni logo */
       }
-      await compartirEnEstado({ ...payload, articuloId: idNuevo } as any, tienda);
+      try {
+        await compartirEnEstado({ ...payload, articuloId: idNuevo } as any, tienda);
+      } catch (e) {
+        // El artículo ya está guardado: un fallo al compartir nunca debe cancelar el guardado ni la navegación
+        console.warn('No se pudo compartir en el estado:', e);
+      }
     }
 
     // Al terminar, de regreso al perfil de la tienda
