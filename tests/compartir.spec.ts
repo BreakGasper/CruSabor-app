@@ -239,6 +239,34 @@ describe('ProductDetail: botón de compartir', () => {
     expect(mensaje).toContain('Mira Pastel de chocolate de Pastelería Lola en Crustore');
     w.unmount();
   });
+
+  const montar = () =>
+    mount(ProductDetail, {
+      props: { producto: articulo },
+      attachTo: document.body,
+      global: { stubs: { FontAwesomeIcon: true, ArrowBack: true, PageHeader: true, CartButton: true, transition: false } },
+    });
+
+  it('«Compartir en estado» lo ve la tienda dueña del artículo', async () => {
+    localStorage.setItem('tiendas', JSON.stringify({ id: TIENDA, nombreTienda: 'Pastelería Lola' }));
+    const w = montar();
+    await flushPromises();
+    expect(w.find('[data-testid="compartir-estado"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it('no lo ve el cliente ni otra tienda', async () => {
+    let w = montar();
+    await flushPromises();
+    expect(w.find('[data-testid="compartir-estado"]').exists()).toBe(false);
+    w.unmount();
+
+    localStorage.setItem('tiendas', JSON.stringify({ id: 'otra-tienda', nombreTienda: 'Otra' }));
+    w = montar();
+    await flushPromises();
+    expect(w.find('[data-testid="compartir-estado"]').exists()).toBe(false);
+    w.unmount();
+  });
 });
 
 /* =========================================================================

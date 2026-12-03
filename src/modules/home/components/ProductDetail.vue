@@ -56,14 +56,27 @@
 
       <!-- Compartir debajo del precio: flotando sobre la imagen tapaba la foto y
            costaba encontrarlo. Aquí va en el flujo, como píldora con texto. -->
-      <BotonCompartir
-        class="btn-compartir"
-        mostrar-texto
-        etiqueta="Compartir producto"
-        :titulo="producto.nombre"
-        :texto="textoCompartir"
-        :url="urlCompartir"
-      />
+      <div class="fila-compartir">
+        <BotonCompartir
+          class="btn-compartir"
+          mostrar-texto
+          etiqueta="Compartir producto"
+          :titulo="producto.nombre"
+          :texto="textoCompartir"
+          :url="urlCompartir"
+        />
+        <!-- Solo la dueña o dueño de la tienda del artículo: imagen para su estado de WhatsApp -->
+        <button
+          v-if="esDuenoDelArticulo"
+          type="button"
+          class="btn-estado"
+          data-testid="compartir-estado"
+          :disabled="compartiendoEstado"
+          @click="compartirEstado"
+        >
+          📲 {{ compartiendoEstado ? 'Preparando...' : 'Compartir en estado' }}
+        </button>
+      </div>
 
       <div class="tienda-header">
         <h1
@@ -239,6 +252,8 @@ import { MENSAJE_TIENDA_CERRADA_POR_DUENO } from '@/composables/modoTienda';
 import Swal from 'sweetalert2';
 import StarRating from '@/components/StarRating.vue';
 import BotonCompartir from '@/components/BotonCompartir.vue';
+import { compartirEnEstado } from '@/composables/useCompartirEstado';
+import { leerSesionTienda } from '@/composables/cuentaTienda';
 import { urlProducto, textoCompartirProducto } from '@/composables/useCompartir';
 import { useCalificaciones } from '@/composables/useCalificaciones';
 import { ventaBloqueada, MENSAJE_VENTA_PAUSADA } from '@/composables/useArticulos';
@@ -281,6 +296,27 @@ const route = useRoute();
 const volver = () => volverOInicio(router);
 
 const tiendaUrl = ref('');
+
+/* ---------- Compartir en el estado de WhatsApp (solo la dueña o dueño de esta tienda) ---------- */
+const esDuenoDelArticulo = computed(() => {
+  const id = props.producto?.tiendaId;
+  return !!id && leerSesionTienda()?.id === id;
+});
+const compartiendoEstado = ref(false);
+async function compartirEstado() {
+  if (compartiendoEstado.value || !props.producto) return;
+  compartiendoEstado.value = true;
+  try {
+    await compartirEnEstado(props.producto as any, {
+      nombreTienda: props.producto.tiendaNombre,
+      logoUrl: tiendaUrl.value || undefined,
+    });
+  } catch (e) {
+    console.warn('No se pudo compartir en el estado:', e);
+  } finally {
+    compartiendoEstado.value = false;
+  }
+}
 
 // Solo se puede comprar a tiendas con envío a domicilio
 const { sinEnvio } = useEnvioTienda();
@@ -644,6 +680,31 @@ function onImgError(e: Event) {
 }
 
 /* Compartir va en el flujo, bajo el precio y alineado con él */
+.fila-compartir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0.75rem;
+}
+.fila-compartir .btn-compartir {
+  margin-bottom: 0;
+}
+.btn-estado {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid #1fa855;
+  background: var(--surface);
+  color: #1fa855;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.btn-estado:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
 .btn-compartir {
   /* Sin display propio: el componente ya es inline-flex y así queda pegado a la
      izquierda, bajo el precio, sin estirarse al ancho de la columna */
