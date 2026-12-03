@@ -47,9 +47,9 @@ export function redimensionarMarco(marco: Marco, asa: Asa, dx: number, dy: numbe
   let der = marco.x + marco.w;
   let arr = marco.y;
   let aba = marco.y + marco.h;
-  if (asa.includes('w')) izq = acotar(izq + dx, 0, der - minW);
+  if (asa.includes('w')) izq = acotar(izq + dx, 0, Math.max(0, der - minW));
   if (asa.includes('e')) der = acotar(der + dx, izq + minW, limites.w);
-  if (asa.includes('n')) arr = acotar(arr + dy, 0, aba - minH);
+  if (asa.includes('n')) arr = acotar(arr + dy, 0, Math.max(0, aba - minH));
   if (asa.includes('s')) aba = acotar(aba + dy, arr + minH, limites.h);
   return { x: izq, y: arr, w: der - izq, h: aba - arr };
 }

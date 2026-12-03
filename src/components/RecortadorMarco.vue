@@ -127,7 +127,9 @@ function medir() {
   }
 }
 
+let secuencia = 0;
 async function abrir(f: File) {
+  const mia = ++secuencia;
   cargando.value = true;
   listoParaMostrar.value = false;
   error.value = '';
@@ -136,7 +138,12 @@ async function abrir(f: File) {
   vista.w = 0;
   vista.h = 0;
   try {
-    fuente = await createImageBitmap(f); // respeta la orientación de la cámara
+    const bitmap = await createImageBitmap(f); // respeta la orientación de la cámara
+    if (mia !== secuencia) {
+      bitmap.close?.(); // llegó otra foto mientras esta se abría
+      return;
+    }
+    fuente = bitmap;
     listoParaMostrar.value = true;
     await nextTick();
     medir();
@@ -144,11 +151,24 @@ async function abrir(f: File) {
   } catch {
     error.value = 'No se pudo abrir esta foto. Prueba con otra (JPG, PNG o WebP).';
   } finally {
-    cargando.value = false;
+    if (mia === secuencia) cargando.value = false;
   }
 }
 
-watch(() => props.archivo, (f) => { if (f) void abrir(f); }, { immediate: true });
+watch(
+  () => props.archivo,
+  (f) => {
+    if (f) {
+      void abrir(f);
+    } else {
+      // Al cerrar se libera la foto grande de la memoria
+      secuencia++;
+      fuente?.close?.();
+      fuente = null;
+    }
+  },
+  { immediate: true },
+);
 onMounted(() => window.addEventListener('resize', medir));
 onBeforeUnmount(() => {
   window.removeEventListener('resize', medir);
