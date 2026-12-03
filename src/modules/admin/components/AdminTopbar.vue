@@ -155,10 +155,10 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import ArrowBack from '@/components/ArrowBack.vue';
-import { sessionAdmin, cerrarSesionAdmin } from '@/utils/sessionAdmin';
+import { sessionAdmin } from '@/utils/sessionAdmin';
 import { useSolicitudesPago } from '@/composables/useSolicitudesPago';
 import { PLAN_LABEL } from '@/composables/useAdminTiendas';
-import { perfilesDelCelular, cambiarACliente, cambiarATienda, celularDe10, type PerfilesDelCelular } from '@/composables/cambioPerfil';
+import { perfilesDelCelular, cambiarACliente, cambiarATienda, cerrarSesionAdminYPerfiles, celularDe10, type PerfilesDelCelular } from '@/composables/cambioPerfil';
 import type { TiendaDeCuenta } from '@/composables/cuentaTienda';
 
 withDefaults(defineProps<{ titulo?: string; volver?: string }>(), { titulo: 'Panel de administración' });
@@ -226,7 +226,7 @@ onMounted(() => {
 onBeforeUnmount(() => observador?.disconnect());
 
 function salir() {
-  cerrarSesionAdmin();
+  cerrarSesionAdminYPerfiles();
   router.replace('/admin/login');
 }
 </script>

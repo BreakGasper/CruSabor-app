@@ -1,3 +1,4 @@
+import { cerrarSesionAdmin } from '@/utils/sessionAdmin';
 import { findUserByPhone, type Usuario } from '@/composables/useAuth';
 import {
   tiendasDelTelefono,
@@ -49,4 +50,15 @@ export function cambiarATienda(tienda: TiendaDeCuenta, cuenta: TiendaDeCuenta[])
 export function volverAAdmin() {
   localStorage.removeItem('tiendas');
   cerrarSesion();
+}
+
+/**
+ * Salir como administrador. Un perfil de cliente o tienda solo puede coexistir con la sesión de admin
+ * si el admin entró a él desde el panel (entrar como admin ya cierra los otros), así que al salir se
+ * cierran también: no se queda una tienda o cliente "a medias" que luego confunde al volver a entrar.
+ */
+export function cerrarSesionAdminYPerfiles() {
+  localStorage.removeItem('tiendas');
+  cerrarSesion();
+  cerrarSesionAdmin();
 }
