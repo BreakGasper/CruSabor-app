@@ -589,6 +589,7 @@ import Dialog from 'primevue/dialog';
 import Button from 'primevue/button';
 import { useRoute, useRouter } from 'vue-router';
 import Swal from 'sweetalert2';
+import { compartirEnEstado } from '@/composables/useCompartirEstado';
 import { tiendasSinMembresiaVigente, MOTIVO_SIN_MEMBRESIA_LABEL } from '@/composables/useMembresia';
 import { Html5Qrcode } from 'html5-qrcode';
 import TopBarFija from '@/components/TopBarFija.vue';
@@ -1403,10 +1404,12 @@ async function submitForm() {
     const payload = { ...form.value, porPedido: form.value.porPedido === true, url: urlFinal, variantes: variantesFinal };
     const idTienda = form.value.tiendaId || props.tiendaId;
 
+    let idNuevo = '';
     if (isEdit.value && articuloId) {
       await update(dbRef(db, `articulos/${articuloId}`), payload);
     } else {
-      await push(dbRef(db, 'articulos'), payload);
+      const nuevo: any = await push(dbRef(db, 'articulos'), payload);
+      idNuevo = String(nuevo?.key || '');
     }
 
     // DESPUÉS de guardar, nunca antes: si se borrara primero y el guardado
@@ -1417,7 +1420,9 @@ async function submitForm() {
     void eliminarImagenes(aBorrar); // sin await: no debe retrasar el aviso
     urlsOriginales.value = [...enUso];
 
-    await Swal.fire({
+    // En un artículo nuevo se ofrece publicarlo en el estado de WhatsApp (sin timer: hay que poder tocar el botón)
+    const ofrecerEstado = !isEdit.value && !!idNuevo;
+    const resp: any = await Swal.fire({
       icon: 'success',
       title: isEdit.value ? 'Artículo actualizado' : 'Artículo registrado',
       text: isEdit.value
@@ -1425,9 +1430,24 @@ async function submitForm() {
         : 'Tu producto ya está publicado en tu tienda.',
       confirmButtonText: 'Ir a mi tienda',
       confirmButtonColor: 'var(--color-bg-blue-ligth)',
-      timer: 2500,
-      timerProgressBar: true,
+      ...(ofrecerEstado
+        ? { showDenyButton: true, denyButtonText: '📲 Compartir en mi estado', denyButtonColor: '#25d366' }
+        : { timer: 2500, timerProgressBar: true }),
     });
+    if (ofrecerEstado && resp?.isDenied) {
+      let tienda: any = {};
+      try {
+        tienda = JSON.parse(localStorage.getItem('tiendas') || '{}');
+      } catch {
+        /* sin datos de tienda: la imagen sale sin nombre ni logo */
+      }
+      try {
+        await compartirEnEstado({ ...payload, articuloId: idNuevo } as any, tienda);
+      } catch (e) {
+        // El artículo ya está guardado: un fallo al compartir nunca debe cancelar el guardado ni la navegación
+        console.warn('No se pudo compartir en el estado:', e);
+      }
+    }
 
     // Al terminar, de regreso al perfil de la tienda
     await borrador.descartar();
