@@ -151,6 +151,15 @@
             >
               {{ producto.baja ? '↺ Reactivar' : '⬇ Dar de baja' }}
             </button>
+            <button
+              type="button"
+              class="btn-estado"
+              :disabled="procesando === producto.articuloId || producto.baja"
+              title="Publica este artículo en tu estado de WhatsApp"
+              @click="compartirEstado(producto)"
+            >
+              📲 Compartir en estado
+            </button>
           </div>
 
           <!-- Agregar al carrito (solo clientes, no el dueño) -->
@@ -234,6 +243,7 @@ import { useArticulos, pausarVentaArticulo, darDeBajaArticulo } from '@/composab
 import PageHeader from '@/components/PageHeader.vue';
 import CampanaTienda from '@/modules/store/components/CampanaTienda.vue';
 import Swal from 'sweetalert2';
+import { compartirEnEstado } from '@/composables/useCompartirEstado';
 import userDefaultImage from '@/assets/icons/user_back_profile.png';
 import { useRoute, useRouter } from 'vue-router';
 import { FIREBASE_STORAGE_BASE_URL, imagenUrl } from '@/constants/firebase_util';
@@ -259,6 +269,14 @@ async function togglePausa(p: Producto) {
     Swal.fire({ toast: true, position: 'bottom', timer: 1600, showConfirmButton: false, icon: 'success', title: p.ventaPausada ? 'Venta reanudada' : 'Venta pausada' });
   } catch (e: any) {
     Swal.fire({ icon: 'error', title: 'No se pudo actualizar', text: e?.message || String(e) });
+  } finally {
+    procesando.value = null;
+  }
+}
+async function compartirEstado(p: Producto) {
+  procesando.value = p.articuloId;
+  try {
+    await compartirEnEstado(p as any, tiendaLocal);
   } finally {
     procesando.value = null;
   }
